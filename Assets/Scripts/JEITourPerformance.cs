@@ -19,6 +19,7 @@ public class JEITourPerformance : MonoBehaviour
     int frames;
     string stats = "";
     GUIStyle statsStyle;
+    JEITourHUD menu;
 
     public bool IsSmoothMode { get; private set; }
 
@@ -32,6 +33,7 @@ public class JEITourPerformance : MonoBehaviour
     void OnEnable()
     {
         if (!Application.isPlaying || (!tourPipeline && !clearPipeline)) return;
+        menu = GetComponent<JEITourHUD>();
 
         previousPipeline = QualitySettings.renderPipeline;
         previousVSync = QualitySettings.vSyncCount;
@@ -55,7 +57,7 @@ public class JEITourPerformance : MonoBehaviour
 
     void Update()
     {
-        if (!settingsSaved) return;
+        if (!settingsSaved || (menu && menu.BlocksTourInput)) return;
 
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.f2Key.wasPressedThisFrame)
@@ -100,7 +102,7 @@ public class JEITourPerformance : MonoBehaviour
 
     void OnGUI()
     {
-        if (!settingsSaved || (!showStats && Time.unscaledTime >= noticeUntil) || Event.current.type != EventType.Repaint)
+        if (!settingsSaved || (menu && menu.BlocksTourInput) || (!showStats && Time.unscaledTime >= noticeUntil) || Event.current.type != EventType.Repaint)
             return;
 
         statsStyle ??= new GUIStyle(GUI.skin.label)

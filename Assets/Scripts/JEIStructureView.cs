@@ -10,7 +10,7 @@ public class JEIStructureView : MonoBehaviour
     public Transform roof;
     public bool startInFirstPerson;
     public bool IsWalking { get { return walking; } }
-    public bool CanToggleRoof => roof != null && floors.Length < 6;
+    public bool CanToggleRoof => roof != null;
     [Tooltip("Optional floors for number key isolation; 0 restores all floors.")]
     public Transform[] floors = new Transform[0];
     public float distance = 48f;
@@ -21,6 +21,7 @@ public class JEIStructureView : MonoBehaviour
     public float orbitSensitivity = .2f;
     public float zoomSensitivity = .025f;
 
+    JEITourHUD menu;
     Camera overviewCamera;
     AudioListener overviewListener;
     Camera[] walkCameras;
@@ -46,6 +47,7 @@ public class JEIStructureView : MonoBehaviour
 
     void Start()
     {
+        menu = GetComponent<JEITourHUD>();
         overviewCamera = GetComponent<Camera>();
         overviewListener = GetComponent<AudioListener>();
         overviewCamera.orthographic = false;
@@ -89,11 +91,20 @@ public class JEIStructureView : MonoBehaviour
         overviewListener.enabled = true;
         ReleaseCursor();
         ApplyOrbit();
-        if (startInFirstPerson) SetWalking(true);
+        if (menu) menu.InitializeMenuCamera(overviewCamera);
+        if (startInFirstPerson && (!menu || !menu.IsMenuOpen)) SetWalking(true);
+    }
+
+    internal void SetMenuCameraActive(bool value)
+    {
+        if (overviewCamera) overviewCamera.enabled = !value && !walking;
+        if (overviewListener) overviewListener.enabled = !value && !walking;
     }
 
     void Update()
     {
+        if (menu && menu.BlocksTourInput) return;
+
         if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
             SetWalking(!walking);
 

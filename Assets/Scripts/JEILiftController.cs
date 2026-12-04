@@ -32,6 +32,7 @@ public sealed class JEILiftController : MonoBehaviour
     [SerializeField] Landing[] landings;
     [SerializeField] Material readyLamp;
     [SerializeField] Material standbyLamp;
+    [SerializeField, Min(.1f)] float autoCloseDelay = 3f;
 
     const float DoorSpeed = 1.6f;
     const float DoorSlide = .565f;
@@ -42,6 +43,8 @@ public sealed class JEILiftController : MonoBehaviour
     int currentFloor = 1;
     int destinationFloor = 1;
     float openness;
+    float doorwayClearTime;
+    bool passengerBoarded;
     float travelElapsed;
     float travelDuration;
     float travelStart;
@@ -51,10 +54,14 @@ public sealed class JEILiftController : MonoBehaviour
     MeshRenderer[] cabinRenderers;
     GUIStyle promptStyle;
     Font promptFont;
+    JEITourHUD tourHUD;
+    Transform cabinAudioEmitter;
 
     public int CurrentFloor => currentFloor;
     public int FloorCount => landings?.Length ?? 0;
     public bool IsOpen => phase == Phase.Open;
+    public bool IsClosed => phase == Phase.Closed;
+    public float AutoCloseDelay => Mathf.Max(.1f, autoCloseDelay);
     public bool IsMoving => phase == Phase.Moving;
     public Vector3 CabinPosition => cabin.position;
 
@@ -74,13 +81,15 @@ public sealed class JEILiftController : MonoBehaviour
 
     void Awake()
     {
+        tourHUD = overview.GetComponent<JEITourHUD>();
         cabinRenderers = cabin.GetComponentsInChildren<MeshRenderer>(true);
+        cabinAudioEmitter = cabin.Find("Cabin floor");
         PositionAtStop(1, false);
     }
 
     void Update()
     {
-        if (overview.IsWalking && Cursor.lockState == CursorLockMode.Locked)
+        if (overview.IsWalking && (!tourHUD || !tourHUD.BlocksTourInput) && Cursor.lockState == CursorLockMode.Locked)
         {
             var keyboard = Keyboard.current;
             if (keyboard != null)
@@ -106,36 +115,48 @@ public sealed class JEILiftController : MonoBehaviour
 
     void OnDisable()
     {
+        ToggleTravelSound(false);
         ReleaseRider();
     }
 
     public bool TryCall()
     {
         int landing = NearbyLanding();
-        return landing > 0 && RequestFloor(landing);
+        if (landing <= 0 || !RequestFloor(landing)) return false;
+        if (Application.isPlaying) JEIAudio.PlayAt(JEISound.LiftButton, landings[landing - 1].button.transform.position);
+        return true;
     }
 
     public bool TrySelectFloor(int floor)
     {
-        return IsOpen && IsInsideCabin() && RequestFloor(floor);
+        if (!IsOpen || !IsInsideCabin() || !RequestFloor(floor)) return false;
+        if (Application.isPlaying)
+        {
+            var button = cabin.Find("Floor selector/Floor " + floor + " button");
+            JEIAudio.PlayAt(JEISound.LiftButton, button ? button.position : DoorAudioPosition(currentFloor));
+        }
+        return true;
     }
 
     bool RequestFloor(int floor)
     {
-        if (floor < 1 || floor > landings.Length || phase == Phase.Moving || phase == Phase.Closing) return false;
+        if (floor < 1 || floor > landings.Length || phase == Phase.Moving) return false;
+        if (phase == Phase.Closing)
+        {
+            if (floor != currentFloor || destinationFloor != currentFloor) return false;
+            OpenDoors();
+            return true;
+        }
         if (floor == currentFloor)
         {
-            if (phase == Phase.Closed)
-            {
-                phase = Phase.Opening;
-                SetDoorVisuals();
-            }
+            if (phase == Phase.Closed) OpenDoors();
+            doorwayClearTime = 0f;
             return true;
         }
         if (phase == Phase.Opening || (phase == Phase.Open && DoorwayOccupied())) return false;
 
         destinationFloor = floor;
-        if (phase == Phase.Open) phase = Phase.Closing;
+        if (phase == Phase.Open) CloseDoors();
         else StartTravel();
         return true;
     }
@@ -143,22 +164,44 @@ public sealed class JEILiftController : MonoBehaviour
     // Uses the same stepping function in Play mode and deterministic scene verification.
     public void AdvanceLift(float elapsed)
     {
+        if (elapsed <= 0f) return;
         switch (phase)
         {
             case Phase.Opening:
+                passengerBoarded |= IsInsideCabin();
                 openness = Mathf.MoveTowards(openness, 1f, elapsed * DoorSpeed);
                 if (openness >= 1f) phase = Phase.Open;
                 SetDoorVisuals();
                 break;
+            case Phase.Open:
+                bool insideCabin = IsInsideCabin();
+                passengerBoarded |= insideCabin;
+                if (insideCabin || DoorwayOccupied() || !player || !player.gameObject.activeInHierarchy)
+                    doorwayClearTime = 0f;
+                else if (passengerBoarded)
+                {
+                    doorwayClearTime += elapsed;
+                    if (doorwayClearTime >= AutoCloseDelay) CloseDoors();
+                }
+                break;
             case Phase.Closing:
-                if (DoorwayOccupied())
+                bool closingAtStop = destinationFloor == currentFloor;
+                if (DoorwayOccupied() || (closingAtStop && IsInsideCabin()))
                 {
                     destinationFloor = currentFloor;
-                    phase = Phase.Opening;
+                    OpenDoors();
                     return;
                 }
                 openness = Mathf.MoveTowards(openness, 0f, elapsed * DoorSpeed);
-                if (openness <= 0f) StartTravel();
+                if (openness <= 0f)
+                {
+                    if (closingAtStop)
+                    {
+                        phase = Phase.Closed;
+                        passengerBoarded = false;
+                    }
+                    else StartTravel();
+                }
                 SetDoorVisuals();
                 break;
             case Phase.Moving:
@@ -175,15 +218,32 @@ public sealed class JEILiftController : MonoBehaviour
                 if (progress < 1f) break;
                 currentFloor = destinationFloor;
                 ReleaseRider();
-                phase = Phase.Opening;
-                SetDoorVisuals();
+                ToggleTravelSound(false);
+                PlayDoorCue(JEISound.LiftDing, currentFloor);
+                OpenDoors();
                 break;
         }
+    }
+
+    void OpenDoors()
+    {
+        doorwayClearTime = 0f;
+        phase = Phase.Opening;
+        SetDoorVisuals();
+        if (openness < 1f) PlayDoorCue(JEISound.LiftDoorOpen, currentFloor);
+    }
+
+    void CloseDoors()
+    {
+        doorwayClearTime = 0f;
+        phase = Phase.Closing;
+        PlayDoorCue(JEISound.LiftDoorClose, currentFloor);
     }
 
     void StartTravel()
     {
         carryingPlayer = IsInsideCabin();
+        passengerBoarded = carryingPlayer;
         if (carryingPlayer)
         {
             riderOffset = Mathf.Max(0f, transform.InverseTransformPoint(player.transform.position).y - cabin.localPosition.y);
@@ -195,6 +255,21 @@ public sealed class JEILiftController : MonoBehaviour
         travelDuration = 1f + Mathf.Abs(StopHeight(destinationFloor) - travelStart) / TravelSpeed;
         phase = Phase.Moving;
         SetDoorVisuals();
+        ToggleTravelSound(true);
+    }
+
+    void ToggleTravelSound(bool play)
+    {
+        if (Application.isPlaying && cabinAudioEmitter)
+            JEIAudio.SetSpatialLoop(JEISound.LiftMove, cabinAudioEmitter, play);
+    }
+
+    Vector3 DoorAudioPosition(int floor) =>
+        transform.TransformPoint(new Vector3(ShaftX, StopHeight(floor) + 1.25f, LandingZ));
+
+    void PlayDoorCue(JEISound cue, int floor)
+    {
+        if (Application.isPlaying) JEIAudio.PlayAt(cue, DoorAudioPosition(floor));
     }
 
     void ReleaseRider()
@@ -214,6 +289,8 @@ public sealed class JEILiftController : MonoBehaviour
         currentFloor = destinationFloor = floor;
         phase = open ? Phase.Open : Phase.Closed;
         openness = open ? 1f : 0f;
+        doorwayClearTime = 0f;
+        passengerBoarded = false;
         SetCabinHeight(StopHeight(floor));
         SetDoorVisuals();
     }
@@ -286,6 +363,8 @@ public sealed class JEILiftController : MonoBehaviour
         else if ((phase == Phase.Open || phase == Phase.Opening || phase == Phase.Closing) && DoorwayOccupied())
             message = "Step fully inside or return to the corridor";
         else if (landing == 0) return;
+        else if (phase == Phase.Closing && currentFloor == landing && destinationFloor == currentFloor)
+            message = "Doors closing · E to reopen";
         else if (IsMoving || phase == Phase.Closing) message = $"Lift moving to floor {destinationFloor}";
         else if (currentFloor == landing && (phase == Phase.Open || phase == Phase.Opening)) message = $"Step inside · Press 1–{FloorCount}";
         else message = "E   Call lift / Open doors";

@@ -39,6 +39,8 @@ public static class JEITourPerformanceSetup
         if (!pipeline)
             throw new System.InvalidOperationException("The existing smooth tour pipeline asset is missing.");
         var clearPipeline = ConfigureClearPipeline();
+        EnableFlashlightShadows(pipeline);
+        EnableFlashlightShadows(clearPipeline);
 
         // The overview object stays active when switching between its own camera and the walking player.
         var temporary = view.walkPlayer.GetComponent<JEITourPerformance>();
@@ -50,6 +52,16 @@ public static class JEITourPerformanceSetup
         performance.enabled = true;
         EditorUtility.SetDirty(performance);
         EditorSceneManager.MarkSceneDirty(view.gameObject.scene);
+    }
+
+    public static void EnableFlashlightShadows(UniversalRenderPipelineAsset pipeline)
+    {
+        var settings = new SerializedObject(pipeline);
+        var supported = settings.FindProperty("m_AdditionalLightShadowsSupported");
+        if (supported == null) throw new System.InvalidOperationException("URP additional light shadow setting was not found.");
+        supported.boolValue = true;
+        settings.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(pipeline);
     }
     static UniversalRenderPipelineAsset ConfigureClearPipeline()
     {
@@ -84,7 +96,7 @@ public static class JEITourPerformanceSetup
         foreach(var feature in renderer.rendererFeatures){feature.SetActive(false);EditorUtility.SetDirty(feature);}
         var pipe=AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(pipelinePath);
         var data=new SerializedObject(pipe);data.FindProperty("m_RendererDataList").GetArrayElementAtIndex(0).objectReferenceValue=renderer;
-        data.FindProperty("m_AdditionalLightShadowsSupported").boolValue=false;data.FindProperty("m_SoftShadowQuality").intValue=1;data.ApplyModifiedPropertiesWithoutUndo();
+        data.FindProperty("m_AdditionalLightShadowsSupported").boolValue=true;data.FindProperty("m_SoftShadowQuality").intValue=1;data.ApplyModifiedPropertiesWithoutUndo();
         pipe.renderScale=.85f;pipe.shadowDistance=25;pipe.shadowCascadeCount=2;pipe.mainLightShadowmapResolution=1024;
         pipe.supportsCameraOpaqueTexture=false;pipe.supportsCameraDepthTexture=false;pipe.msaaSampleCount=1;
         EditorUtility.SetDirty(pipe);EditorUtility.SetDirty(renderer);

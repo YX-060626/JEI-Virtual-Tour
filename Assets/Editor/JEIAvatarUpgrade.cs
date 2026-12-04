@@ -150,6 +150,7 @@ public static partial class JEIStructureBlockout
     static void VerifyCharacterMovement()
     {
         var overview = Object.FindFirstObjectByType<JEIStructureView>();
+        overview.GetComponent<JEITourHUD>()?.BeginTour();
         if (!overview.IsWalking) overview.SetWalking(true);
         var tour = overview.walkPlayer.GetComponent<JEITourController>();
         var cc = tour.GetComponent<CharacterController>();
@@ -227,7 +228,7 @@ public static partial class JEIStructureBlockout
             }
             report.Add("PASS: the actual updated movement controller walks AND runs up/down both staircases through all three floors.");
 
-            tour.SetThirdPerson(true); VerifyOneCamera();
+            VerifyOneCamera();
             motion.Animate(Vector3.forward*3.2f,false,true,0,.12f);
             Quaternion a=motion.leftThigh.localRotation;
             motion.Animate(Vector3.forward*3.2f,false,true,0,.12f);
@@ -237,9 +238,9 @@ public static partial class JEIStructureBlockout
             if(Quaternion.Angle(Quaternion.identity,motion.leftThigh.localRotation)>1) throw new InvalidOperationException("Idle did not settle.");
             report.Add("PASS: articulated legs alternate, arms counter-swing, idle blends out, and airborne / run poses are supported.");
             CaptureCharacter(tour,motion);
-            tour.SetThirdPerson(false);
             foreach(var r in tour.avatar.GetComponentsInChildren<Renderer>()) if(r.enabled) throw new InvalidOperationException("Avatar visible in first person.");
-            report.Add("PASS: first/third-person switching retains one camera and hides the full new avatar in first person.");
+            VerifyOneCamera();
+            report.Add("PASS: first-person play uses one camera and hides the avatar after the editor captures.");
             File.WriteAllText(CharacterPreview+"/Verification.txt",string.Join("\n",report));
         }
         finally
@@ -273,12 +274,16 @@ public static partial class JEIStructureBlockout
     static void CaptureCharacter(JEITourController tour,JEIAvatarMotion motion)
     {
         var cc=tour.GetComponent<CharacterController>();
-        PlaceProbe(cc,new Vector3(0,.08f,-9)); tour.transform.rotation=Quaternion.identity; tour.avatar.localRotation=Quaternion.identity; tour.SetThirdPerson(true);
+        PlaceProbe(cc,new Vector3(0,.08f,-9)); tour.transform.rotation=Quaternion.identity; tour.avatar.localRotation=Quaternion.identity;
+        var renderers = tour.avatar.GetComponentsInChildren<Renderer>();
+        var originalVisibility = Array.ConvertAll(renderers, renderer => renderer.enabled);
         var cameraObject=new GameObject("Temporary character preview"); var camera=cameraObject.AddComponent<Camera>();
+        camera.enabled = false;
         camera.clearFlags=CameraClearFlags.SolidColor; camera.backgroundColor=new Color(.8f,.85f,.88f); camera.fieldOfView=38;
         camera.transform.position=new Vector3(2,1.55f,-5.8f); camera.transform.LookAt(new Vector3(0,1f,-9));
         try
         {
+            foreach (var renderer in renderers) renderer.enabled = true;
             for(int i=0;i<60;i++) motion.Animate(Vector3.zero,false,true,0,1f/60);
             SaveRender(camera,CharacterPreview+"/Avatar_Idle.png",1100,1100);
             for(int i=0;i<10;i++) motion.Animate(Vector3.forward*3.2f,false,true,0,1f/60);
@@ -288,6 +293,10 @@ public static partial class JEIStructureBlockout
             for(int i=0;i<8;i++) motion.Animate(Vector3.zero,false,false,3,1f/60);
             SaveRender(camera,CharacterPreview+"/Avatar_JumpPose.png",1100,1100);
         }
-        finally { Object.DestroyImmediate(cameraObject); }
+        finally
+        {
+            for (int i = 0; i < renderers.Length; i++) renderers[i].enabled = originalVisibility[i];
+            Object.DestroyImmediate(cameraObject);
+        }
     }
 }

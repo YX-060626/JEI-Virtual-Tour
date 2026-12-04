@@ -196,6 +196,7 @@ public static partial class JEIStructureBlockout
         var door = view.floors[0].GetComponentsInChildren<JEIRoomDoor>().First(leaf => leaf.transform.parent.name.StartsWith("N01 "));
         Vector3 origin = tour.transform.position;
         Quaternion rotation = tour.transform.rotation;
+        Quaternion viewRotation = tour.view.rotation;
         Vector3 entrance = door.transform.position;
         Vector3 inward = door.transform.forward;
         Vector3 outside = entrance - inward * 1.12f;
@@ -207,9 +208,7 @@ public static partial class JEIStructureBlockout
         {
             Cursor.lockState = CursorLockMode.Locked;
             PlaceProbe(capsule, outside + Vector3.up * .08f);
-            tour.transform.rotation = Quaternion.LookRotation(inward);
-            tour.SetThirdPerson(false);
-            tour.view.LookAt(door.InteractionPoint);
+            tour.FaceWorldPosition(door.InteractionPoint);
             Physics.SyncTransforms();
             if (JEIRoomDoor.FindLookTarget(tour) != door) throw new InvalidOperationException("Door cannot be selected in first person.");
             PressTourKey(keyboard, Key.F, input, "ReadDoorInput");
@@ -217,9 +216,8 @@ public static partial class JEIStructureBlockout
             WalkTo(capsule, new Vector2(inside.x, inside.z));
             WalkTo(capsule, new Vector2(outside.x, outside.z));
             Physics.SyncTransforms();
-            tour.SetThirdPerson(true);
-            tour.view.LookAt(tour.view.position + (door.InteractionPoint - tour.transform.TransformPoint(Vector3.up * 1.65f)));
-            if (JEIRoomDoor.FindLookTarget(tour) != door) throw new InvalidOperationException("Open door cannot be selected in third person.");
+            tour.FaceWorldPosition(door.InteractionPoint);
+            if (JEIRoomDoor.FindLookTarget(tour) != door) throw new InvalidOperationException("Open door cannot be selected from the corridor.");
             PressTourKey(keyboard, Key.F, input, "ReadDoorInput");
             FinishRoomDoorMotion(door, false);
         }
@@ -231,7 +229,7 @@ public static partial class JEIStructureBlockout
             door.SetOpenImmediate(false);
             PlaceProbe(capsule, origin);
             tour.transform.rotation = rotation;
-            tour.SetThirdPerson(false);
+            tour.FaceWorldPosition(tour.transform.TransformPoint(Vector3.up * 1.65f) + viewRotation * Vector3.forward);
             Physics.SyncTransforms();
         }
     }

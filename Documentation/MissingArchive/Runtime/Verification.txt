@@ -1,0 +1,71 @@
+The Missing Archive — Unity Play Mode verification
+Unity 6000.3.27f2, Game View 1920 × 1080.
+PASS — 29 original textures and thumbnails, six categories, unique IDs.
+PASS — No music resources or background music sources.
+PASS — Four audio buses and every SFX asset loaded. The audio page applies mute, live dB conversion and default volumes.
+PASS — Start triggers the first-person opening, movement locked, flashlight unowned.
+PASS — Camera moved, terminal pages accepted, physical pickup enabled flashlight and Chapter I. Emergency lights remained on across all six floors.
+PASS — Physical walking, running, jumping, landing, wood and glass door movements, and lift ride started their intended 3D SFX.
+PASS — Pickup, automatic light-on, manual light-off and manual light-on each play one matching cue.
+PASS — Floor 6 rejects early restoration and Chapter II remains locked.
+Checking archive Exterior Architecture - 1-005
+Checking archive First Floor Records - 1-004
+Checking archive Second Floor Records - 2-001
+Checking archive Third Floor Records - 3-004
+Checking archive Fourth Floor Records - Gallery
+Checking archive Campus Events and Memories - Bench
+PASS — Photo navigation plays one paper turn per valid change. Reopening an archive does not repeat a recovery sound.
+PASS — All six stacks can be used in their assigned rooms. All 29 photos, partial viewing, duplicate prevention, single-objective advancement and chapter gates.
+PASS — World-space submission, staged restoration, six lit floors, single-camera exterior finale and free exploration preserve 29 photos.
+PASS — Restart reloads the story with zero photos and starts the opening.
+PASS — Skipping the cinematic still restored all six floors and returned the player to exploration.
+PASS — The pause menu's Quit Game returns to the title screen.
+PASS — Story flow complete.
+
+The Missing Archive — Unity Play Mode verification
+Unity 6000.3.27f2, Game View 2560 × 1440.
+PASS — 29 original textures and thumbnails, six categories, unique IDs.
+PASS — No music resources or background music sources.
+PASS — Four audio buses and every SFX asset loaded. The audio page applies mute, live dB conversion and default volumes.
+PASS — Start triggers the first-person opening, movement locked, flashlight unowned.
+PASS — Camera moved, terminal pages accepted, physical pickup enabled flashlight and Chapter I. Emergency lights remained on across all six floors.
+PASS — Physical walking, running, jumping, landing, wood and glass door movements, and lift ride started their intended 3D SFX.
+PASS — Pickup, automatic light-on, manual light-off and manual light-on each play one matching cue.
+PASS — Floor 6 rejects early restoration and Chapter II remains locked.
+Checking archive Exterior Architecture - 1-005
+Checking archive First Floor Records - 1-004
+Checking archive Second Floor Records - 2-001
+Checking archive Third Floor Records - 3-004
+Checking archive Fourth Floor Records - Gallery
+Checking archive Campus Events and Memories - Bench
+PASS — Photo navigation plays one paper turn per valid change. Reopening an archive does not repeat a recovery sound.
+PASS — All six stacks can be used in their assigned rooms. All 29 photos, partial viewing, duplicate prevention, single-objective advancement and chapter gates.
+PASS — World-space submission, staged restoration, six lit floors, single-camera exterior finale and free exploration preserve 29 photos.
+PASS — Restart reloads the story with zero photos and starts the opening.
+PASS — Skipping the cinematic still restored all six floors and returned the player to exploration.
+PASS — The pause menu's Quit Game returns to the title screen.
+PASS — Story flow complete.
+
+The Missing Archive — Unity Play Mode verification
+Unity 6000.3.27f2, Game View 3840 × 2160.
+PASS — 29 original textures and thumbnails, six categories, unique IDs.
+PASS — No music resources or background music sources.
+PASS — Four audio buses and every SFX asset loaded. The audio page applies mute, live dB conversion and default volumes.
+PASS — Start triggers the first-person opening, movement locked, flashlight unowned.
+PASS — Camera moved, terminal pages accepted, physical pickup enabled flashlight and Chapter I. Emergency lights remained on across all six floors.
+PASS — Physical walking, running, jumping, landing, wood and glass door movements, and lift ride started their intended 3D SFX.
+PASS — Pickup, automatic light-on, manual light-off and manual light-on each play one matching cue.
+PASS — Floor 6 rejects early restoration and Chapter II remains locked.
+Checking archive Exterior Architecture - 1-005
+Checking archive First Floor Records - 1-004
+Checking archive Second Floor Records - 2-001
+Checking archive Third Floor Records - 3-004
+Checking archive Fourth Floor Records - Gallery
+Checking archive Campus Events and Memories - Bench
+PASS — Photo navigation plays one paper turn per valid change. Reopening an archive does not repeat a recovery sound.
+PASS — All six stacks can be used in their assigned rooms. All 29 photos, partial viewing, duplicate prevention, single-objective advancement and chapter gates.
+PASS — World-space submission, staged restoration, six lit floors, single-camera exterior finale and free exploration preserve 29 photos.
+PASS — Restart reloads the story with zero photos and starts the opening.
+PASS — Skipping the cinematic still restored all six floors and returned the player to exploration.
+PASS — The pause menu's Quit Game returns to the title screen.
+PASS — Story flow complete.

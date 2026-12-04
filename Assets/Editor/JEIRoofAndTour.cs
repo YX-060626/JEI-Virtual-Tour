@@ -102,7 +102,7 @@ public static partial class JEIStructureBlockout
         obj.transform.localScale = size;
         Object.DestroyImmediate(obj.GetComponent<Collider>());
         obj.GetComponent<Renderer>().sharedMaterial = material;
-        // Hidden in the saved scene; the tour controller shows it only in third person.
+        // Hidden during the tour. The character preview tools enable its renderers.
         obj.GetComponent<Renderer>().enabled = false;
     }
 
@@ -165,18 +165,16 @@ public static partial class JEIStructureBlockout
     static void VerifyRoofTourRuntime()
     {
         var view = Object.FindFirstObjectByType<JEIStructureView>();
+        view.GetComponent<JEITourHUD>()?.BeginTour();
         var tour = view.walkPlayer.GetComponent<JEITourController>();
-        var cc = tour.GetComponent<CharacterController>();
         VerifyOneCamera();
-        if (!view.IsWalking || tour.IsThirdPerson || !tour.isActiveAndEnabled) throw new InvalidOperationException("Default first-person mode failed.");
+        if (!view.IsWalking || !tour.isActiveAndEnabled ||
+            Vector3.Distance(tour.view.position, tour.transform.TransformPoint(Vector3.up * 1.65f)) > .01f)
+            throw new InvalidOperationException("The tour did not start at the player's eye position.");
         var originalKeyboard = UnityEngine.InputSystem.Keyboard.current;
         var testKeyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
         try
         {
-            PressTourKey(testKeyboard, UnityEngine.InputSystem.Key.V, tour);
-            if (!tour.IsThirdPerson) throw new InvalidOperationException("V did not enter third person.");
-            PressTourKey(testKeyboard, UnityEngine.InputSystem.Key.V, tour);
-            if (tour.IsThirdPerson) throw new InvalidOperationException("V did not return to first person.");
             PressTourKey(testKeyboard, UnityEngine.InputSystem.Key.Tab, view);
             if (view.IsWalking) throw new InvalidOperationException("Tab did not enter overview.");
             PressTourKey(testKeyboard, UnityEngine.InputSystem.Key.R, view);
@@ -190,23 +188,8 @@ public static partial class JEIStructureBlockout
             if (originalKeyboard != null) originalKeyboard.MakeCurrent();
         }
         SaveRender(tour.view.GetComponent<Camera>(), RoofPreviewPath + "/FirstPerson.png", 1500, 1000);
-        Vector3 originalPosition = tour.transform.position;
-        tour.SetThirdPerson(true);
-        if (!tour.IsThirdPerson || tour.transform.position != originalPosition) throw new InvalidOperationException("Perspective switch moved the player.");
-        VerifyOneCamera();
-        PlaceProbe(cc, new Vector3(0, 7.25f, -9));
-        tour.transform.rotation = Quaternion.identity;
-        tour.SetThirdPerson(true);
-        if (tour.CameraDistance < 2.5f || !tour.avatar.GetComponentInChildren<Renderer>().enabled) throw new InvalidOperationException("Third-person camera/avatar missing in an open room.");
-        SaveRender(tour.view.GetComponent<Camera>(), RoofPreviewPath + "/ThirdPerson.png", 1500, 1000);
-        // Back up to the solid third-floor partition at x=-6.5, away from any opening.
-        PlaceProbe(cc, new Vector3(-6f, 7.25f, -9));
-        tour.transform.rotation = Quaternion.Euler(0, 90, 0);
-        tour.SetThirdPerson(true);
-        if (tour.CameraDistance > .3f || tour.view.position.x <= -6.4f) throw new InvalidOperationException("Third-person camera passed through the wall.");
-        tour.SetThirdPerson(false);
-        if (Vector3.Distance(tour.view.position, tour.transform.position + Vector3.up * 1.65f) > .01f) throw new InvalidOperationException("First-person eye position failed.");
-        if (tour.avatar.GetComponentInChildren<Renderer>().enabled) throw new InvalidOperationException("Avatar obstructs first person.");
+        foreach (var renderer in tour.avatar.GetComponentsInChildren<Renderer>())
+            if (renderer.enabled) throw new InvalidOperationException("Avatar obstructs first person.");
         view.SetWalking(false);
         VerifyOneCamera();
         view.SetFloor(3);
@@ -220,12 +203,13 @@ public static partial class JEIStructureBlockout
         foreach (var r in view.roof.GetComponentsInChildren<Renderer>()) if (!r.enabled) throw new InvalidOperationException("Walking did not restore roof.");
         // Recheck both complete stair routes under the roof in actual Play mode.
         VerifyUpperFloors();
-        File.WriteAllText(RoofPreviewPath + "/Runtime_Verification.txt", "PASS: Play starts in first person with one active camera/listener.\nPASS: Input System keyboard events V, V, Tab, R, Tab trigger perspective, overview and roof controls.\nPASS: first/third person switch preserves player position; avatar shown only in third person.\nPASS: third-person camera retracts before the solid wall, avoiding clipping.\nPASS: overview and floor isolation hide the roof visually, retain collisions, and restore it when walking.\nPASS: both staircases remain traversable from floor 1 to 3 and back in actual Play mode.");
+        File.WriteAllText(RoofPreviewPath + "/Runtime_Verification.txt", "PASS: the camera starts at the player's eyes, uses one listener, and keeps the avatar hidden.\nPASS: Input System keyboard events Tab, R, and Tab control the overview and roof.\nPASS: overview and floor isolation hide the roof visually, retain collisions, and restore it when walking.\nPASS: both staircases remain traversable from floor 1 to 3 and back in Play Mode.");
     }
 
     static void PressTourKey(UnityEngine.InputSystem.Keyboard keyboard, UnityEngine.InputSystem.Key key, MonoBehaviour receiver,
         string inputMethod = "Update")
     {
+        keyboard.MakeCurrent();
         UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(key));
         UnityEngine.InputSystem.InputSystem.Update();
         receiver.SendMessage(inputMethod, SendMessageOptions.RequireReceiver);

@@ -1,0 +1,19 @@
+PASS — Unity 6000.3.27f2, Game view 3840 × 2160
+PASS — Main menu, about, controls and pause labels/buttons fit within the viewport.
+PASS — Welcome, About, How to Play, Back, and Start Game. Dedicated menu camera; one active camera and listener.
+PASS — Pressed both Shift keys, V, Tab, 6, 0, R, Esc and F1 using Input System events. English notices faded away.
+PASS — Pause/resume, controls navigation, restart into exploration, quit to main menu, and start again.
+PASS — Existing room door interaction in both camera views and collision-checked passage.
+PASS — Elevator boarding, rider travel, door interlock and exits across all six floors.
+PASS — Both stairs from the sports hall to the archive and back, archive circulation, and sports hall routes.
+PASS — Both stairwells traversed from floor one to the archive and back. All 24 flights share the terrazzo and nosing palette.
+PASS — All four new glass leaves open clear and allow the player capsule to cross both ways.
+PASS — Continuous campus boundary, locked gate, and ground verified. Actual movement cannot walk, run, or jump through the fence or gate.
+PASS — Captured the front, side, overview, roof, archive, main menu and pause menu from the running Unity scene.
+
+Stair finish verification
+PASS — 24 flights, 264 individual tread boxes, both sports intermediate landings, and east and west arrivals across all six floors.
+PASS — 14 existing railing meshes and 2,333 collider configurations preserved. New finishes use five shared URP Lit materials.
+PASS — Ran Apply Stair Finishes twice. The saved Unity scene was byte-for-byte unchanged on the second run.
+PASS — Inspected stair captures for visible overlap, texture stretching, and tread-edge legibility.
+The low-light capture uses a temporary inspection lamp in Play Mode. It does not add a flashlight to gameplay.

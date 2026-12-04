@@ -1,0 +1,576 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using TMPro;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+public static partial class JEIStructureBlockout
+{
+    const string StoryReportPath = "Documentation/MissingArchive/Runtime";
+    const string StoryVerificationKey = "JEI.MissingArchive.Verify";
+    const string ContinueTerminalLabel = "CONTINUE →";
+    const string AcceptTerminalLabel = "ACCEPT MISSION →";
+    const string RestoreTerminalLabel = "RESTORE ARCHIVE →";
+    const string FreeExploreLabel = "Continue Exploring →";
+    static IEnumerator<Func<bool>> storyChecks;
+    static Func<bool> storyWait;
+    static double storyDeadline;
+    static bool storyAsyncCompilation;
+
+    [MenuItem("Tools/JEI/Story/Verify and Capture Play Mode")]
+    public static void VerifyMissingArchive()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || SceneManager.GetActiveScene().isDirty)
+            throw new InvalidOperationException("Save the open scene and exit Play Mode first.");
+        if (SceneManager.GetActiveScene().path != ScenePath) EditorSceneManager.OpenScene(ScenePath);
+        JEIMissingArchiveSetup.Configure();
+        Directory.CreateDirectory(StoryReportPath);
+        File.WriteAllText(StoryReportPath + "/Verification.txt", "The Missing Archive — Unity Play Mode verification\n");
+        SessionState.SetBool(StoryVerificationKey, true);
+        SessionState.SetBool(StoryVerificationKey + ".Async", ShaderUtil.allowAsyncCompilation);
+        ShaderUtil.allowAsyncCompilation = false;
+        EditorApplication.EnterPlaymode();
+    }
+
+    [InitializeOnLoadMethod]
+    static void RegisterStoryVerification() => EditorApplication.update += PollStoryVerification;
+
+    static void PollStoryVerification()
+    {
+        if (!SessionState.GetBool(StoryVerificationKey, false) || !EditorApplication.isPlaying || Time.frameCount < 8) return;
+        try
+        {
+            if (storyChecks == null)
+            {
+                storyChecks = StoryChecks();
+                ShaderUtil.allowAsyncCompilation = false;
+                Resources.FindObjectsOfTypeAll<EditorWindow>().FirstOrDefault(window => window.GetType().Name == "GameView")?.Focus();
+                storyDeadline = EditorApplication.timeSinceStartup + 120;
+            }
+            if (EditorApplication.timeSinceStartup > storyDeadline) throw new TimeoutException("Timed out during story verification. See the last recorded stage.");
+            if (storyWait != null && !storyWait()) return;
+            if (storyChecks.MoveNext()) { storyWait = storyChecks.Current; return; }
+            FinishStoryCheck(true);
+        }
+        catch (Exception exception)
+        {
+            StoryReport("FAIL — " + exception);
+            Debug.LogException(exception);
+            FinishStoryCheck(false);
+        }
+    }
+
+    static void FinishStoryCheck(bool passed)
+    {
+        storyChecks?.Dispose();
+        storyChecks = null;
+        storyWait = null;
+        SessionState.SetBool(StoryVerificationKey, false);
+        storyAsyncCompilation = SessionState.GetBool(StoryVerificationKey + ".Async", true);
+        ShaderUtil.allowAsyncCompilation = storyAsyncCompilation;
+        StoryReport(passed ? "PASS — Story flow complete." : "Verification stopped after a failure.");
+        EditorApplication.ExitPlaymode();
+    }
+
+    static IEnumerator<Func<bool>> StoryChecks()
+    {
+        var view = GetSixFloorTour();
+        var hud = view.GetComponent<JEITourHUD>();
+        var tour = view.walkPlayer.GetComponent<JEITourController>();
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var buses = Enum.GetValues(typeof(JEIAudioBus)).Cast<JEIAudioBus>().ToArray();
+        var originalVolumes = buses.Select(JEIAudio.GetVolume).ToArray();
+        var hadVolume = buses.Select(bus => PlayerPrefs.HasKey("TheMissingArchive.Audio." + bus)).ToArray();
+        var cues = new Dictionary<JEISound, int>();
+        int CueCount(JEISound sound) => cues.TryGetValue(sound, out int count) ? count : 0;
+        void CountCue(JEISound sound) => cues[sound] = CueCount(sound) + 1;
+        JEIAudio.CuePlayed += CountCue;
+        try
+        {
+            StoryReport($"Unity {Application.unityVersion}, Game View {Screen.width} × {Screen.height}.");
+            var photos = JEIArchiveCatalog.Load();
+            var photoIds = new HashSet<string>();
+            foreach (var photo in photos.SelectMany(group => group))
+            {
+                RequireAfterHours(photoIds.Add(photo.id) && photo.texture && photo.thumbnail, "Invalid photo: " + photo.id);
+                Resources.UnloadAsset(photo.texture);
+            }
+            RequireAfterHours(photoIds.Count == 29, "The supplied archive should contain 29 unique photos.");
+            RequireAfterHours(photos[0][0].id == "Exterior.aerial_view" && photos[5].Length == 8,
+                "The aerial image must open Exterior Architecture and the event collection must contain eight photos.");
+            StoryReport("PASS — 29 original textures and thumbnails, six categories, unique IDs.");
+            yield return () => !ShaderUtil.anythingCompiling;
+            yield return StoryDelay(.35);
+            RequireAfterHours(hud.IsMainMenuVisible && !view.IsWalking, "Main menu must appear before the story.");
+            RequireAfterHours(JEIAudio.HasMixer && JEIAudio.CurrentScene == JEIAudioScene.MainMenu &&
+                Enum.GetValues(typeof(JEISound)).Cast<JEISound>().All(JEIAudio.HasClip),
+                "The four mixer buses or audio assets did not load.");
+            RequireAfterHours(!AssetDatabase.IsValidFolder("Assets/Resources/JEIAudio/Music") &&
+                !UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None)
+                    .Any(v => v.outputAudioMixerGroup && v.outputAudioMixerGroup.name == "Music"),
+                "A background score or music voice remains in the game.");
+            StoryReport("PASS — No music resources or background music sources.");
+            VerifyOneCamera();
+            StoryShot("01_Main_Menu");
+            yield return StoryDelay(.30);
+            ClickStoryButton("How to Play", checkHit: true);
+            yield return StoryDelay(.28);
+            VerifyFirstPersonGuide(hud);
+            StoryShot("26_How_To_Play");
+            yield return StoryDelay(.25);
+            ClickStoryButton("Back", checkHit: true);
+            yield return StoryDelay(.28);
+            ClickStoryButton("Settings", checkHit: true);
+            yield return StoryDelay(.27);
+            ClickStoryButton("Audio", checkHit: true);
+            yield return StoryDelay(.27);
+            var masterVolume = StorySlider("Master Volume Slider");
+            masterVolume.value = 0;
+            RequireAfterHours(JEIAudio.TryGetMixerVolume(JEIAudioBus.Master, out float muteDb) && muteDb <= -79.9f,
+                "The 0% master slider must mute the mixer.");
+            ClickStoryButton("Restore Defaults", checkHit: true);
+            RequireAfterHours(buses.All(bus => Mathf.Approximately(JEIAudio.GetVolume(bus), JEIAudio.DefaultVolume(bus))),
+                "Restoring the defaults must update all four mixer settings.");
+            StorySlider("Sound Effects Slider").value = 42;
+            RequireAfterHours(JEIAudio.TryGetMixerVolume(JEIAudioBus.SFX, out float sfxDb) &&
+                Mathf.Abs(sfxDb - 20f * Mathf.Log10(.42f)) < .1f, "Slider changes must immediately reach the mixer.");
+            yield return StoryDelay(.30);
+            StoryShot("20_Audio_Settings");
+            yield return StoryDelay(.30);
+            ClickStoryButton("Back", checkHit: true);
+            yield return StoryDelay(.27);
+            ClickStoryButton("Back", checkHit: true);
+            yield return StoryDelay(.27);
+            StoryReport("PASS — Four audio buses and every SFX asset loaded. The audio page applies mute, live dB conversion and default volumes.");
+            ClickStoryButton("Start Game");
+            var opening = view.GetComponent<JEIOpeningDirector>();
+            var story = view.GetComponent<JEIStoryGame>();
+            var map = view.GetComponent<JEIStoryMap>();
+            var archive = view.GetComponent<JEIArchiveUI>();
+            RequireAfterHours(opening && story && opening.BlocksGameplay && !tour.enabled && view.IsWalking,
+                "Start Game must enter the locked first-person introduction.");
+            RequireAfterHours(!opening.HasFlashlight, "The player must start without a flashlight.");
+            RequireAfterHours(JEIAudio.CurrentScene == JEIAudioScene.Opening, "The opening must enable indoor ambience.");
+            var mainLights = view.floors.Select(level => level.Find("Main Interior Lights").GetComponentsInChildren<Light>()).ToArray();
+            RequireAfterHours(mainLights.All(floor => floor.Length > 0 && floor.All(light => Mathf.Approximately(light.intensity, 0f))),
+                "Main interior lighting must be off during the outage.");
+            StoryReport("PASS — Start triggers the first-person opening, movement locked, flashlight unowned.");
+            yield return StoryDelay(.40);
+            StoryShot("02_Opening_Fade");
+            yield return StoryDelay(1.20);
+            StoryShot("03_Opening_First_Person");
+            Vector3 startPosition = tour.view.position;
+            yield return StoryDelay(1.25);
+            RequireAfterHours(Vector3.Distance(startPosition, tour.view.position) > .10f, "Opening camera did not move.");
+            StoryShot("04_Camera_Approach");
+            yield return () => StoryButton(ContinueTerminalLabel);
+            VerifyOneCamera();
+            ClickStoryButton(ContinueTerminalLabel, checkHit: true);
+            yield return StoryDelay(.28);
+            if (StoryButton(ContinueTerminalLabel))
+            {
+                RequireVisibleStoryText("The archive is missing.");
+                StoryShot("05_Terminal_System_Error");
+                yield return StoryDelay(.30);
+                ClickStoryButton(ContinueTerminalLabel, checkHit: true);
+            }
+            yield return () => StoryButton(AcceptTerminalLabel);
+            ClickStoryButton(AcceptTerminalLabel, checkHit: true);
+            yield return StoryDelay(.28);
+            RequireVisibleStoryText("A flashlight has been prepared for you.");
+            StoryShot("06_Accept_Mission");
+            RequireAfterHours(StoryButton(AcceptTerminalLabel), "Revealing the terminal text must leave the action available.");
+            yield return StoryDelay(.30);
+            ClickStoryButton(AcceptTerminalLabel, checkHit: true);
+            yield return StoryDelay(1.74);
+            StoryShot("07_Flashlight_Pickup");
+            yield return () => !opening.BlocksGameplay;
+            RequireAfterHours(opening.HasFlashlight && opening.FlashlightOn && tour.enabled && story.Progress.CurrentChapter == JEIArchiveProgress.Chapter.Building,
+                "Pickup must enable controls, flashlight and Chapter I.");
+            PressTourKey(keyboard, Key.V, tour);
+            RequireAfterHours(Vector3.Distance(tour.view.position, tour.transform.TransformPoint(Vector3.up * 1.65f)) < .03f,
+                "The old perspective key must leave the walking camera at eye height.");
+            VerifyOneCamera();
+            PressTourKey(keyboard, Key.Tab, view);
+            RequireAfterHours(!view.IsWalking, "Tab must still open the building overview.");
+            VerifyOneCamera();
+            PressTourKey(keyboard, Key.Tab, view);
+            RequireAfterHours(view.IsWalking, "Tab must still return to the walking view.");
+            VerifyOneCamera();
+            RequireAfterHours(JEIAudio.CurrentScene == JEIAudioScene.Night, "Pickup must enter the night exploration mix.");
+            RequireAfterHours(story.Progress.TrackedGroup == 0, "The HUD must start by tracking the first unfinished objective.");
+            var emergencyLights = view.floors.Select(level => level.Find("Emergency Lights").GetComponentsInChildren<Light>()).ToArray();
+            RequireAfterHours(emergencyLights.All(floor => floor.Length > 0 && floor.All(light => light.intensity > 0f)),
+                "Each floor must retain low-level emergency lighting.");
+            StoryReport("PASS — Camera moved, terminal pages accepted, physical pickup enabled flashlight and Chapter I. Emergency lights remained on across all six floors.");
+            VerifyWorldAudioRoutes(view, tour);
+            StoryReport("PASS — Physical walking, running, jumping, landing, wood and glass door movements, and lift ride started their intended 3D SFX.");
+            StoryReport("PASS — The empty lift closed after its exit delay and stayed parked. The doorway and E key reopened it.");
+            StoryReport("PASS — Lower and upper stair flights use their own dry stair recordings. Corridors, sports hall, archive and outdoor surfaces play their own cues.");
+            yield return StoryDelay(.28);
+            StoryShot("08_Minimap_and_Objectives");
+            yield return StoryDelay(.30);
+            var ground = view.floors[0];
+            PlaceStoryPlayer(tour, ground.TransformPoint(new Vector3(-6f, .04f, -4.4f)),
+                ground.TransformPoint(new Vector3(7f, 1.65f, -4.4f)));
+            PressTourKey(keyboard, Key.T, opening);
+            RequireAfterHours(!opening.FlashlightOn && CueCount(JEISound.FlashlightPickup) == 1 &&
+                CueCount(JEISound.FlashlightOn) == 1 && CueCount(JEISound.FlashlightOff) == 1,
+                "Pickup and the flashlight's actual toggle must each play one cue.");
+            yield return StoryDelay(2.4);
+            StoryShot("16_Corridor_Without_Flashlight");
+            yield return StoryDelay(.30);
+            PressTourKey(keyboard, Key.T, opening);
+            RequireAfterHours(opening.FlashlightOn, "The flashlight should switch back on using T.");
+            RequireAfterHours(CueCount(JEISound.FlashlightOn) == 2, "The working flashlight switch should click once when turned back on.");
+            StoryReport("PASS — Pickup, automatic light-on, manual light-off and manual light-on each play one matching cue.");
+
+            var stacks = view.transform.parent.Find("Story archive paper stacks");
+            RequireAfterHours(stacks && stacks.childCount == 6, "The story requires six physical archive stacks.");
+            var terminal = opening.ArchiveTerminalTarget;
+            RequireAfterHours(terminal && terminal.IsChildOf(view.floors[5]), "Missing sixth-floor archive terminal.");
+            AimStoryTarget(view, tour, terminal.TransformPoint(new Vector3(0, .42f, -.04f)), 6);
+            if (!story.TryInteract()) throw new InvalidOperationException("The floor-six terminal could not be selected from the tested position.");
+            yield return () => opening.ArchiveTerminalVisible && StoryButton("Back");
+            RequireAfterHours(story.BlocksGameplay && !StoryButton(RestoreTerminalLabel), "The terminal must block early restoration.");
+            StoryShot("09_Floor_6_Archive");
+            yield return StoryDelay(.30);
+            ClickStoryButton("Back", checkHit: true);
+            yield return () => !opening.BlocksGameplay;
+            yield return StoryDelay(.16);
+            AimStoryTarget(view, tour, stacks.GetChild(3).position, 3);
+            RequireAfterHours(!story.TryInteract(), "An unavailable archive must reject interaction.");
+            RequireAfterHours(!archive.IsOpen && story.Progress.Collected == 0, "An unopened chapter must not collect photos.");
+            StoryReport("PASS — Floor 6 rejects early restoration and Chapter II remains locked.");
+
+            int[] floors = { 1, 1, 2, 3, 4, 5 };
+            for (int group = 0; group < stacks.childCount; group++)
+            {
+                StoryReport("Checking archive " + stacks.GetChild(group).name);
+                var stack = stacks.GetChild(group);
+                int before = story.Progress.Collected;
+                AimStoryTarget(view, tour, stack.position, floors[group]);
+                if (group == 0)
+                {
+                    StoryShot("10_Glowing_Archive_Stack");
+                    yield return StoryDelay(.24);
+                    AimStoryTarget(view, tour, stack.position, floors[group]);
+                }
+                if (!story.TryInteract())
+                {
+                    Vector3 eye = tour.transform.TransformPoint(Vector3.up * 1.65f);
+                    Vector3 delta = stack.position - eye;
+                    string hits = string.Join(", ", Physics.RaycastAll(eye, delta.normalized, delta.magnitude,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Select(hit => hit.collider.name));
+                    throw new InvalidOperationException($"No reachable interaction with {stack.name}. " +
+                        $"Feet {tour.transform.position}, archive {stack.position}, view dot {Vector3.Dot(tour.view.forward, delta.normalized):F3}, " +
+                        $"distance {delta.magnitude:F2}, ray hits [{hits}], locked {story.BlocksGameplay}, " +
+                        $"menu {hud.IsMenuOpen}, available {story.Progress.IsAvailable(group)}.");
+                }
+                RequireAfterHours(archive.IsOpen && story.Progress.Collected == before + 1, "G must display and collect the first photo.");
+                if (group == 0)
+                {
+                    yield return StoryDelay(.28);
+                    RequireVisibleStoryText("JEI Building — Aerial View");
+                    StoryShot("11_Photo_Viewer");
+                    yield return StoryDelay(.30);
+                    ClickStoryButton("Hide description", checkHit: true);
+                    RequireAfterHours(StoryButton("Show description"), "Hide description did not toggle the caption.");
+                    ClickStoryButton("Show description", checkHit: true);
+                    PressTourKey(keyboard, Key.Escape, story);
+                    RequireAfterHours(!archive.IsOpen && !hud.IsMenuOpen && story.Progress.Collected == before + 1,
+                        "Escape must close the viewer and retain progress without pausing.");
+                    yield return StoryDelay(.18);
+                    AimStoryTarget(view, tour, stack.position, floors[group]);
+                    RequireAfterHours(story.TryInteract(), "Opening the first archive again failed.");
+                    RequireAfterHours(story.Progress.Collected == before + 2, "Reopening must start at the first unseen photo.");
+                }
+                while (!story.Progress.IsComplete(group))
+                {
+                    int count = story.Progress.Collected;
+                    int turns = CueCount(JEISound.PageTurn);
+                    PressTourKey(keyboard, Key.RightArrow, story);
+                    RequireAfterHours(story.Progress.Collected == count + 1, "Each new photograph must count exactly once.");
+                    RequireAfterHours(CueCount(JEISound.PageTurn) == turns + 1, "A successful photo change must play one paper turn.");
+                    if (group == 5 && story.Progress.Count(group) == 3)
+                    {
+                        yield return StoryDelay(.30);
+                        RequireVisibleStoryText(photos[group][2].title);
+                        StoryShot("18_Event_Portrait");
+                        yield return StoryDelay(.30);
+                    }
+                    else if (group == 5 && story.Progress.Count(group) == 5)
+                    {
+                        yield return StoryDelay(.30);
+                        RequireVisibleStoryText(photos[group][4].title);
+                        StoryShot("19_Event_Gallery");
+                        yield return StoryDelay(.30);
+                    }
+                    else yield return StoryDelay(.09);
+                }
+                int after = story.Progress.Collected;
+                int confirms = CueCount(JEISound.Confirm);
+                int completions = CueCount(JEISound.ArchiveComplete);
+                int nextObjective = group + 1 < stacks.childCount ? group + 1 : -1;
+                RequireAfterHours(story.Progress.TrackedGroup == nextObjective,
+                    "Finishing a set must advance the single tracked objective.");
+                int endTurns = CueCount(JEISound.PageTurn);
+                PressTourKey(keyboard, Key.RightArrow, story);
+                RequireAfterHours(CueCount(JEISound.PageTurn) == endTurns, "The end of an archive must not make a page-turn sound.");
+                PressTourKey(keyboard, Key.LeftArrow, story);
+                RequireAfterHours(story.Progress.Collected == after && CueCount(JEISound.Confirm) == confirms &&
+                    CueCount(JEISound.ArchiveComplete) == completions && completions == group + 1,
+                    "Revisiting photos must not count or play new collection cues.");
+                PressTourKey(keyboard, Key.Escape, story);
+                yield return StoryDelay(.16);
+                RequireAfterHours(map.CurrentFloor == floors[group], "Map selected the wrong floor.");
+                if (group == 0)
+                {
+                    StoryShot("17_Next_Tracked_Objective");
+                    yield return StoryDelay(.30);
+                    PressTourKey(keyboard, Key.M, story);
+                    RequireAfterHours(map.IsOpen && story.BlocksGameplay, "M must open the full map and block movement.");
+                    yield return StoryDelay(.28);
+                    StoryShot("12_Full_Map");
+                    yield return StoryDelay(.30);
+                    ClickStoryButton("2F");
+                    PressTourKey(keyboard, Key.M, story);
+                    RequireAfterHours(!map.IsOpen, "M must also close the full map.");
+                    yield return StoryDelay(.16);
+                }
+            }
+            StoryReport("PASS — Photo navigation plays one paper turn per valid change. Reopening an archive does not repeat a recovery sound.");
+            RequireAfterHours(story.Progress.Collected == 29 && story.Progress.CurrentChapter == JEIArchiveProgress.Chapter.ReturnArchives,
+                "All chapters must progress to the final delivery, without automatically completing.");
+            StoryReport("PASS — All six stacks can be used in their assigned rooms. All 29 photos, partial viewing, duplicate prevention, single-objective advancement and chapter gates.");
+
+            PressTourKey(keyboard, Key.J, story);
+            RequireAfterHours(archive.IsOpen && story.BlocksGameplay, "J must open the journal and block movement.");
+            yield return StoryDelay(.28);
+            StoryShot("13_Archive_Journal");
+            yield return StoryDelay(.30);
+            PressTourKey(keyboard, Key.Escape, story);
+            yield return StoryDelay(.16);
+            AimStoryTarget(view, tour, terminal.TransformPoint(new Vector3(0, .42f, -.04f)), 6);
+            Vector3 returnPosition = tour.transform.position;
+            Quaternion returnView = tour.view.rotation;
+            RequireAfterHours(story.TryInteract(), "The floor-six terminal could not be opened for restoration.");
+            yield return () => opening.ArchiveTerminalVisible && StoryButton(RestoreTerminalLabel);
+            RequireAfterHours(StoryButton(RestoreTerminalLabel).GetComponentInParent<Canvas>().renderMode == RenderMode.WorldSpace,
+                "The submission must be displayed inside the physical monitor.");
+            RequireVisibleStoryText("All records recovered.");
+            StoryShot("21_Archive_Submission");
+            yield return StoryDelay(.30);
+            ClickStoryButton(RestoreTerminalLabel, checkHit: true);
+            RequireAfterHours(opening.IsEnding && story.BlocksGameplay && JEIAudio.CurrentScene == JEIAudioScene.Restoration,
+                "The final restoration sequence must lock input and start its audio cue.");
+            yield return StoryDelay(2.6);
+            RequireVisibleStoryText("Restoring the archive");
+            StoryShot("22_Restoration_Progress");
+            yield return () => opening.ArchiveRoomLightsRestored && !opening.EndingExteriorActive;
+            yield return StoryDelay(1.40);
+            StoryShot("23_Archive_Room_Lit");
+            yield return () => opening.EndingExteriorActive;
+            VerifyOneCamera();
+            yield return StoryDelay(.85);
+            StoryShot("24_Campus_Night_Cinematic");
+            yield return () => StoryButton(FreeExploreLabel);
+            RequireAfterHours(story.Progress.CurrentChapter == JEIArchiveProgress.Chapter.Completed, "Restoration did not complete.");
+            RequireAfterHours(opening.RestoredFloorCount == 6 && opening.EndingExteriorActive && JEIAudio.CurrentScene == JEIAudioScene.Complete,
+                "All six floors must restore before the exterior finale and outdoor ambience.");
+            RequireAfterHours(CueCount(JEISound.Power) == 7, "Expected one archive room and six floor power cues.");
+            RequireAfterHours(mainLights.All(floor => floor.All(light => light.intensity > 1f)), "A floor's main interior lights did not restore.");
+            RequireAfterHours(tour.view.GetComponent<Camera>().backgroundColor.b > tour.view.GetComponent<Camera>().backgroundColor.r,
+                "Restoration must preserve the night camera background.");
+            yield return StoryDelay(1.3);
+            RequireVisibleStoryText("The memories remain. The lights return.");
+            StoryShot("14_Mission_Complete");
+            yield return StoryDelay(.30);
+            ClickStoryButton(FreeExploreLabel, checkHit: true);
+            yield return () => !opening.BlocksGameplay;
+            yield return StoryDelay(.35);
+            RequireAfterHours(tour.enabled && Vector3.Distance(tour.transform.position, returnPosition) < .25f &&
+                Vector3.Distance(tour.view.position, tour.transform.TransformPoint(Vector3.up * 1.65f)) < .03f &&
+                Quaternion.Angle(tour.view.rotation, returnView) < .1f &&
+                !story.BlocksGameplay && story.Progress.Collected == 29 && JEIAudio.CurrentScene == JEIAudioScene.Exploring,
+                "Postgame must restore the safe location, first-person camera, controls, ambience and photo progress.");
+            if (opening.FlashlightOn) PressTourKey(keyboard, Key.T, opening);
+            yield return StoryDelay(.35);
+            StoryShot("15_Restored_Exploration");
+            yield return StoryDelay(.25);
+            PlaceStoryPlayer(tour, ground.TransformPoint(new Vector3(-6f, .04f, -4.4f)),
+                ground.TransformPoint(new Vector3(7f, 1.65f, -4.4f)));
+            yield return StoryDelay(.35);
+            StoryShot("25_Restored_Corridor_No_Torch");
+            StoryReport("PASS — World-space submission, staged restoration, six lit floors, single-camera exterior finale and free exploration preserve 29 photos.");
+            yield return StoryDelay(.30);
+            PressTourKey(keyboard, Key.Escape, hud);
+            RequireAfterHours(hud.IsPaused && JEIAudio.IsPaused, "Escape must pause movement and the gameplay audio mix.");
+            yield return StoryDelay(.28);
+            ClickStoryButton("How to Play", checkHit: true);
+            yield return StoryDelay(.28);
+            VerifyFirstPersonGuide(hud);
+            ClickStoryButton("Back", checkHit: true);
+            yield return StoryDelay(.28);
+            StoryReport("PASS — Both How to Play entry points show current controls. The old V key leaves the walking camera at eye height, including after the ending.");
+            ClickStoryButton("Settings", checkHit: true);
+            yield return StoryDelay(.28);
+            ClickStoryButton("Audio", checkHit: true);
+            yield return StoryDelay(.28);
+            RequireAfterHours(hud.IsPaused && JEIAudio.IsPaused && StorySlider("Sound Effects Slider").value == 42f,
+                "Pause settings must retain the selected audio volume without resuming gameplay.");
+            ClickStoryButton("Back", checkHit: true);
+            yield return StoryDelay(.28);
+            ClickStoryButton("Back", checkHit: true);
+            yield return StoryDelay(.28);
+            int sceneHandle = hud.GetInstanceID();
+            ClickStoryButton("Restart Game");
+            yield return () => UnityEngine.Object.FindFirstObjectByType<JEITourHUD>()?.GetInstanceID() != sceneHandle;
+            yield return () => UnityEngine.Object.FindFirstObjectByType<JEIStoryGame>()?.Progress != null;
+            var restarted = UnityEngine.Object.FindFirstObjectByType<JEIStoryGame>();
+            RequireAfterHours(restarted.BlocksGameplay && restarted.Progress.Collected == 0 && restarted.Progress.CurrentChapter == JEIArchiveProgress.Chapter.Opening,
+                "Restart must reset progress and replay the opening.");
+            RequireAfterHours(Mathf.Approximately(JEIAudio.GetVolume(JEIAudioBus.SFX), .42f)
+                && JEIAudio.CurrentScene == JEIAudioScene.Opening && UnityEngine.Object.FindObjectsByType<JEIAudio>(FindObjectsSortMode.None).Length == 1,
+                "Restart must retain saved volume and use one new opening mix.");
+            StoryReport("PASS — Restart reloads the story with zero photos and starts the opening.");
+            var restartHud = UnityEngine.Object.FindFirstObjectByType<JEITourHUD>();
+            yield return () => StoryButton(ContinueTerminalLabel);
+            ClickStoryButton(ContinueTerminalLabel);
+            yield return StoryDelay(.20);
+            if (StoryButton(ContinueTerminalLabel)) ClickStoryButton(ContinueTerminalLabel);
+            yield return () => StoryButton(AcceptTerminalLabel);
+            ClickStoryButton(AcceptTerminalLabel);
+            yield return StoryDelay(.20);
+            if (StoryButton(AcceptTerminalLabel)) ClickStoryButton(AcceptTerminalLabel);
+            yield return () => !restarted.BlocksGameplay;
+            var secondView = restartHud.GetComponent<JEIStructureView>();
+            var secondTour = secondView.walkPlayer.GetComponent<JEITourController>();
+            var secondDirector = secondView.GetComponent<JEIOpeningDirector>();
+            for (int group = 0; group < photos.Length; group++)
+            for (int index = 0; index < photos[group].Length; index++)
+                RequireAfterHours(restarted.Progress.MarkViewed(group, index), "Preparing the skip verification failed.");
+            AimStoryTarget(secondView, secondTour, secondDirector.ArchiveTerminalTarget.TransformPoint(new Vector3(0, .42f, -.04f)), 6);
+            RequireAfterHours(restarted.TryInteract(), "The terminal could not open in the fresh playthrough.");
+            yield return () => secondDirector.ArchiveTerminalVisible && StoryButton(RestoreTerminalLabel);
+            ClickStoryButton(RestoreTerminalLabel, checkHit: true);
+            PressTourKey(keyboard, Key.Escape, restarted);
+            yield return () => secondDirector.EndingExteriorActive && !secondDirector.IsEnding && StoryButton(FreeExploreLabel);
+            RequireAfterHours(secondDirector.RestoredFloorCount == 6 && restarted.Progress.CurrentChapter == JEIArchiveProgress.Chapter.Completed,
+                "Skipping the cinematic must complete all light circuits and retain the ending.");
+            yield return StoryDelay(1.3);
+            ClickStoryButton(FreeExploreLabel, checkHit: true);
+            yield return () => !secondDirector.BlocksGameplay;
+            yield return StoryDelay(.25);
+            StoryReport("PASS — Skipping the cinematic still restored all six floors and returned the player to exploration.");
+            PressTourKey(keyboard, Key.Escape, restartHud);
+            RequireAfterHours(restartHud.IsPaused, "The restarted tour must pause.");
+            ClickStoryButton("Quit Game");
+            yield return () => UnityEngine.Object.FindFirstObjectByType<JEITourHUD>()?.IsMainMenuVisible == true;
+            RequireAfterHours(JEIAudio.CurrentScene == JEIAudioScene.MainMenu && !JEIAudio.IsPaused,
+                "Quitting the tour must return to the main-menu audio state.");
+            StoryReport("PASS — The pause menu's Quit Game returns to the title screen.");
+        }
+        finally
+        {
+            JEIAudio.CuePlayed -= CountCue;
+            for (int i = 0; i < buses.Length; i++)
+            {
+                JEIAudio.SetVolume(buses[i], originalVolumes[i]);
+                if (!hadVolume[i]) PlayerPrefs.DeleteKey("TheMissingArchive.Audio." + buses[i]);
+            }
+            JEIAudio.Save();
+            InputSystem.RemoveDevice(keyboard);
+        }
+    }
+
+    static void AimStoryTarget(JEIStructureView view, JEITourController tour, Vector3 target, int floor)
+    {
+        var body = tour.GetComponent<CharacterController>();
+        bool wasEnabled = body.enabled;
+        Vector3 start;
+        body.enabled = false;
+        try
+        {
+            if (!JEIArchivePlacement.TryFindApproach(target, view.floors[floor - 1].position.y, out start))
+                throw new InvalidOperationException("No reachable viewpoint for archive at " + target);
+        }
+        finally { body.enabled = wasEnabled; }
+        PlaceStoryPlayer(tour, start, target);
+    }
+
+    static void PlaceStoryPlayer(JEITourController tour, Vector3 position, Vector3 target)
+    {
+        var body = tour.GetComponent<CharacterController>();
+        bool wasEnabled = body.enabled;
+        body.enabled = false;
+        tour.transform.position = position;
+        tour.FaceWorldPosition(target);
+        body.enabled = wasEnabled;
+        Physics.SyncTransforms();
+    }
+
+    static Button StoryButton(string label) => UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+        .FirstOrDefault(button => button.isActiveAndEnabled && button.interactable && button.GetComponentInChildren<TMP_Text>()?.text == label);
+
+    static Slider StorySlider(string name) => UnityEngine.Object.FindObjectsByType<Slider>(FindObjectsSortMode.None)
+        .First(slider => slider.name == name && slider.isActiveAndEnabled);
+
+    static void ClickStoryButton(string label, bool checkHit = false)
+    {
+        var button = StoryButton(label);
+        if (!button) throw new InvalidOperationException("Missing active story button: " + label);
+        var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+        if (checkHit)
+        {
+            Canvas.ForceUpdateCanvases();
+            var rect = (RectTransform)button.transform;
+            var canvas = button.GetComponentInParent<Canvas>();
+            var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            pointer.position = RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer, hits);
+            RequireAfterHours(hits.Count > 0 && ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject) == button.gameObject,
+                "The visible button cannot receive a pointer click: " + label);
+        }
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+    }
+
+    static void VerifyFirstPersonGuide(JEITourHUD hud)
+    {
+        RequireAfterHours(hud.Expanded, "How to Play did not open.");
+        RequireVisibleStoryText("WASD / MOUSE");
+        RequireVisibleStoryText("TAB");
+        RequireAfterHours(!hud.GetComponentsInChildren<TMP_Text>()
+            .Any(label => label.isActiveAndEnabled && (label.text == "V" ||
+                label.text.Contains("third", StringComparison.OrdinalIgnoreCase))),
+            "How to Play must omit the retired perspective shortcut.");
+    }
+
+    static void RequireVisibleStoryText(string text)
+    {
+        var label = UnityEngine.Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None)
+            .FirstOrDefault(item => item.isActiveAndEnabled && item.text.Contains(text, StringComparison.Ordinal));
+        RequireAfterHours(label, "Missing visible text: " + text);
+        label.ForceMeshUpdate();
+        RequireAfterHours(!label.isTextOverflowing, "The label overflows at " + Screen.width + " × " + Screen.height + ": " + text);
+    }
+
+    static Func<bool> StoryDelay(double seconds)
+    {
+        double until = EditorApplication.timeSinceStartup + seconds;
+        int frame = Time.frameCount;
+        return () => Time.frameCount > frame && EditorApplication.timeSinceStartup >= until;
+    }
+
+    static void StoryShot(string name) => ScreenCapture.CaptureScreenshot($"{StoryReportPath}/{name}.png");
+
+    static void StoryReport(string line) => File.AppendAllText(StoryReportPath + "/Verification.txt", line + "\n");
+}
