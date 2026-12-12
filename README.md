@@ -1,9 +1,32 @@
-# JEI-Virtual-Tour
+# The Missing Archive
 
-3D virtual tour of the JEI Building. Open **Assets/Scenes/JEI_Floor_Structure.unity** in Unity 6.3 and press Play.
+*Manchester Metropolitan Joint Institute, Hubei University*
 
-WASD moves, the mouse looks around, Space jumps, Shift toggles walking/running, and V changes perspective. Tab switches between walking and the building overview. In overview, 1–6 show a single floor and 0 shows the full building. Esc releases the cursor. Click the Game view to resume. F1 opens the control guide.
+*Recover the past. Restore the light.*
 
-Look at a nearby room door and press F to use it. At the lift off the north corridor, press E to call it, then press 1–6 inside the cabin. Both side staircases also reach the sports hall and roof garden.
+A 3D exploration game and virtual tour of Hubei University's Manchester Metropolitan Joint Institute building. Recover 29 photographs from six archive sets, then restore the digital archive on Floor 6. The outage and missing records are fictional.
 
-The ground-floor atrium has a café and lounge, and the fourth-floor gallery keeps the atrium opening. The fifth-floor indoor sports hall spans two original storeys and includes basketball, badminton, table tennis, changing rooms, and showers. Its roof is the sixth-floor open-air garden with a circular promenade, reflecting pool, planted beds, and seating.
+Open **Assets/Scenes/JEI_Floor_Structure.unity** in **Unity 6000.3.27f2** and press **Play**. **Start Game** begins the first-person introduction at the entrance terminal. Read both pages and accept the mission to receive the flashlight and start collecting archives.
+
+| Input | In the tour |
+| --- | --- |
+| WASD + mouse | Move and look |
+| Shift / Space | Toggle walk or run / jump |
+| V | Switch between first-person and third-person views |
+| F | Open or close a nearby room door |
+| G | Collect or revisit an archive, or access the restoration terminal |
+| T | Toggle the flashlight after pickup |
+| J / M | Open the archive journal / full map |
+| E, then 1–6 in the cabin | Call the lift and select a floor |
+| Tab | Switch between exploration and the building overview |
+| Drag / scroll | Orbit and zoom in overview |
+| 1–6 / 0 | Isolate a floor / restore the whole building in overview |
+| R | Toggle the roof in overview |
+| Esc / F1 | Close the current interface or pause / open the controls |
+| F2 / F3 | Switch visual quality / show performance stats |
+
+The archive room is accessible by either stairwell or the lift. **Continue Exploring** keeps the collected photos and restored indoor lighting in the current session. **Restart Game** resets the story and replays the opening. **Quit Game** returns to the title menu.
+
+- [Building references and exterior analysis](Documentation/BuildingReferences/README.md)
+- [Building design and earlier Unity verification](Documentation/AfterHours/README.md)
+- [Story implementation and verification](Documentation/MissingArchive/README.md)

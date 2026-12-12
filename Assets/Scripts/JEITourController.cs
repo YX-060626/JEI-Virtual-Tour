@@ -1,10 +1,16 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-/// <summary>One physical player and one camera shared by both walking perspectives.</summary>
+/// <summary>One player and one camera shared by both walking perspectives.</summary>
 [RequireComponent(typeof(CharacterController))]
 public class JEITourController : MonoBehaviour
 {
+    static readonly Vector3 EyeOffset = new(0f, 1.65f, 0f);
+    const float CameraRadius = .18f;
+    const float CameraClearance = .06f;
+    const float MinimumAvatarDistance = .65f;
+    const float CameraExtendSpeed = 5f;
+
     public Transform view;
     public Transform avatar;
     public float speed = 3.2f;
@@ -12,42 +18,49 @@ public class JEITourController : MonoBehaviour
     public float jumpHeight = .9f;
     public float gravity = 18f;
     public bool IsRunning { get; private set; }
+    public bool IsThirdPerson { get; private set; }
     public bool IsGrounded { get { return controller != null && controller.isGrounded; } }
     public float VerticalSpeed { get { return verticalSpeed; } }
     public Vector3 PlanarVelocity { get; private set; }
     public float mouseSensitivity = .12f;
-    public float thirdPersonDistance = 2.6f;
-    public float cameraRadius = .18f;
-    public bool IsThirdPerson { get; private set; }
-    public float CameraDistance { get; private set; }
+    [SerializeField, Min(.75f)] float thirdPersonDistance = 2.6f;
+    public Vector3 EyePosition => transform.TransformPoint(EyeOffset);
+    public Quaternion AimRotation => transform.rotation * Quaternion.Euler(pitch, 0f, 0f);
+    internal JEITourHUD Menu { get; set; }
+    readonly RaycastHit[] cameraHits = new RaycastHit[16];
+    Renderer[] avatarRenderers;
+    JEIAvatarMotion avatarMotion;
     float pitch, verticalSpeed, followDistance;
+    bool? avatarVisible;
     bool ignoreLookFrame;
     CharacterController controller;
-    Renderer[] avatarRenderers;
-    bool? avatarVisible;
-    readonly RaycastHit[] cameraHits = new RaycastHit[16];
-    JEIAvatarMotion avatarMotion;
+    JEIWalkingAudio walkingAudio;
     float baseStepOffset;
 
     void Awake()
     {
         controller = GetComponent<CharacterController>();
         baseStepOffset = controller.stepOffset;
-        avatarRenderers = avatar ? avatar.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+        avatarRenderers = avatar ? avatar.GetComponentsInChildren<Renderer>(true) : System.Array.Empty<Renderer>();
         avatarMotion = avatar ? avatar.GetComponent<JEIAvatarMotion>() : null;
+        SetAvatarVisible(false);
+        if (Application.isPlaying) walkingAudio = new JEIWalkingAudio(transform);
     }
 
     void OnEnable()
     {
         verticalSpeed = 0;
         ignoreLookFrame = true;
+        walkingAudio?.ResetMovement();
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-        UpdateView(true);
+        UpdateView(snap: true);
     }
 
     void OnDisable()
     {
+        walkingAudio?.Suspend();
+        SetAvatarVisible(false);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
@@ -56,7 +69,7 @@ public class JEITourController : MonoBehaviour
 
     void Update()
     {
-        if (!view) return;
+        if (!view || (Menu && Menu.BlocksTourInput)) return;
         var keyboard = Keyboard.current;
         var mouse = Mouse.current;
         if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
@@ -70,7 +83,6 @@ public class JEITourController : MonoBehaviour
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
-        if (keyboard != null && keyboard.vKey.wasPressedThisFrame) SetThirdPerson(!IsThirdPerson);
         Vector2 input = Vector2.zero;
         bool jump = false;
         if (Cursor.lockState == CursorLockMode.Locked)
@@ -79,10 +91,11 @@ public class JEITourController : MonoBehaviour
             {
                 Vector2 delta = mouse.delta.ReadValue() * mouseSensitivity;
                 transform.Rotate(0, delta.x, 0);
-                pitch = Mathf.Clamp(pitch - delta.y, IsThirdPerson ? -55 : -80, IsThirdPerson ? 70 : 80);
+                pitch = Mathf.Clamp(pitch - delta.y, -80f, 80f);
             }
             if (keyboard != null)
             {
+                if (keyboard.vKey.wasPressedThisFrame) SetThirdPerson(!IsThirdPerson);
                 if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
                     IsRunning = !IsRunning;
                 jump = keyboard.spaceKey.wasPressedThisFrame;
@@ -107,63 +120,85 @@ public class JEITourController : MonoBehaviour
         controller.stepOffset = grounded && verticalSpeed <= 0 ? baseStepOffset : 0;
         Vector3 before = transform.position;
         Vector3 movement = (transform.right * input.x + transform.forward * input.y) * (IsRunning ? runSpeed : speed);
-        CollisionFlags hits = controller.Move((movement + Vector3.up * verticalSpeed) * deltaTime);
+        float impactVelocity = verticalSpeed;
+        CollisionFlags hits = controller.Move((movement + Vector3.up * impactVelocity) * deltaTime);
         if ((hits & CollisionFlags.Above) != 0 && verticalSpeed > 0) verticalSpeed = 0;
         if ((hits & CollisionFlags.Below) != 0 && verticalSpeed < 0) verticalSpeed = -2;
         PlanarVelocity = Vector3.ProjectOnPlane((transform.position - before) / deltaTime, Vector3.up);
+        walkingAudio?.AdvanceSteps(IsRunning, controller.isGrounded, impactVelocity,
+            input.sqrMagnitude > .001f ? PlanarVelocity.magnitude * deltaTime : 0f, deltaTime);
     }
 
     void LateUpdate()
     {
-        if (avatarMotion != null) avatarMotion.Animate(PlanarVelocity, IsRunning, IsGrounded, verticalSpeed, Time.deltaTime);
-        UpdateView(false);
+        if (IsThirdPerson && avatarMotion)
+            avatarMotion.Animate(PlanarVelocity, IsRunning, IsGrounded, verticalSpeed, Time.deltaTime);
+        UpdateView(snap: false);
+        if (view) walkingAudio?.UpdateEnvironment(view.position);
     }
 
-    public void SetThirdPerson(bool value)
+    public void SetThirdPerson(bool enabled)
     {
-        IsThirdPerson = value;
-        pitch = Mathf.Clamp(pitch, value ? -55 : -80, value ? 70 : 80);
-        UpdateView(true);
+        IsThirdPerson = enabled;
+        UpdateView(snap: true);
+    }
+
+    public void FaceWorldPosition(Vector3 point)
+    {
+        Vector3 direction = point - EyePosition;
+        Vector3 horizontal = Vector3.ProjectOnPlane(direction, Vector3.up);
+        if (horizontal.sqrMagnitude > .001f) transform.rotation = Quaternion.LookRotation(horizontal);
+        pitch = Mathf.Clamp(Mathf.Atan2(-direction.y, horizontal.magnitude) * Mathf.Rad2Deg, -80f, 80f);
+        UpdateView(snap: true);
     }
 
     void UpdateView(bool snap)
     {
         if (!view) return;
-        Quaternion rotation = transform.rotation * Quaternion.Euler(pitch, 0, 0);
-        Vector3 eye = transform.TransformPoint(new Vector3(0, 1.65f, 0));
-        CameraDistance = 0;
-        if (IsThirdPerson)
+        Quaternion rotation = AimRotation;
+        Vector3 eye = EyePosition;
+        if (!IsThirdPerson)
         {
-            Vector3 direction = rotation * Vector3.back;
-            float clearDistance = thirdPersonDistance;
-            RaycastHit[] hits = cameraHits;
-            int hitCount = Physics.SphereCastNonAlloc(eye, cameraRadius, direction, hits, thirdPersonDistance,
+            view.SetPositionAndRotation(eye, rotation);
+            SetAvatarVisible(false);
+            return;
+        }
+
+        Vector3 behind = rotation * Vector3.back;
+        float available = ResolveCameraDistance(eye, behind);
+        // Pull in immediately at obstacles and ease out once there is room again.
+        followDistance = snap || available < followDistance
+            ? available
+            : Mathf.MoveTowards(followDistance, available, CameraExtendSpeed * Time.deltaTime);
+        view.SetPositionAndRotation(eye + behind * followDistance, rotation);
+        SetAvatarVisible(followDistance > MinimumAvatarDistance);
+    }
+
+    float ResolveCameraDistance(Vector3 eye, Vector3 direction)
+    {
+        float available = thirdPersonDistance;
+        RaycastHit[] hits = cameraHits;
+        int count = Physics.SphereCastNonAlloc(eye, CameraRadius, direction, hits, thirdPersonDistance,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+        {
+            hits = Physics.SphereCastAll(eye, CameraRadius, direction, thirdPersonDistance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (hitCount == hits.Length)
-            {
-                // Keep the nearest valid collision when the fixed buffer fills in a tight space.
-                hits = Physics.SphereCastAll(eye, cameraRadius, direction, thirdPersonDistance,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                hitCount = hits.Length;
-            }
-            for (int i = 0; i < hitCount; i++)
-            {
-                var hit = hits[i];
-                if (hit.collider.transform.IsChildOf(transform)) continue;
-                clearDistance = Mathf.Min(clearDistance, Mathf.Max(0, hit.distance - .06f));
-            }
-            // Retract immediately at walls; ease out when the space opens up again.
-            followDistance = snap || clearDistance < followDistance ? clearDistance
-                : Mathf.MoveTowards(followDistance, clearDistance, 5 * Time.deltaTime);
-            CameraDistance = followDistance;
-            view.SetPositionAndRotation(eye + direction * followDistance, rotation);
+            count = hits.Length;
         }
-        else view.SetPositionAndRotation(eye, rotation);
-        bool visible = IsThirdPerson && CameraDistance > .65f;
-        if (avatarRenderers != null && avatarVisible != visible)
+        for (int i = 0; i < count; i++)
         {
-            foreach (var renderer in avatarRenderers) renderer.enabled = visible;
-            avatarVisible = visible;
+            if (hits[i].transform.IsChildOf(transform)) continue;
+            available = Mathf.Min(available, Mathf.Max(0f, hits[i].distance - CameraClearance));
         }
+        return available;
+    }
+
+    void SetAvatarVisible(bool visible)
+    {
+        if (avatarRenderers == null || avatarVisible == visible) return;
+        foreach (var renderer in avatarRenderers)
+            if (renderer) renderer.enabled = visible;
+        avatarVisible = visible;
     }
 }

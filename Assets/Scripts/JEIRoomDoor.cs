@@ -12,7 +12,6 @@ public sealed class JEIRoomDoor : MonoBehaviour
     const float SlideMetresPerSecond = 1.25f;
     const float MaxSlideStep = .015f;
     const float PoseTolerance = .0001f;
-    static readonly Vector3 EyeOffset = new Vector3(0, 1.65f, 0);
     static readonly HashSet<JEIRoomDoor> ActiveDoors = new HashSet<JEIRoomDoor>();
     static readonly Collider[] SweepHits = new Collider[32];
     static readonly RaycastHit[] RayHits = new RaycastHit[32];
@@ -26,6 +25,7 @@ public sealed class JEIRoomDoor : MonoBehaviour
     [SerializeField] float openAngle = 90f;
 
     float progress;
+    bool movementSoundPending;
 
     public bool TargetOpen { get; private set; }
     public bool IsOpen => progress >= 1f - PoseTolerance;
@@ -83,6 +83,7 @@ public sealed class JEIRoomDoor : MonoBehaviour
     {
         TargetOpen = open;
         IsBlocked = false;
+        movementSoundPending = false;
         SetPose(open ? 1f : 0f);
     }
 
@@ -102,6 +103,8 @@ public sealed class JEIRoomDoor : MonoBehaviour
         if (firstStep != progress && !MotionIsClear(firstStep)) return false;
         TargetOpen = nextOpen;
         IsBlocked = false;
+        movementSoundPending = Application.isPlaying && IsMoving;
+        if (movementSoundPending) JEIAudio.PlayAt(JEISound.DoorHandle, InteractionPoint);
         return true;
     }
 
@@ -121,6 +124,17 @@ public sealed class JEIRoomDoor : MonoBehaviour
             if (Mathf.Abs(next - destination) < PoseTolerance) next = destination;
             IsBlocked = !MotionIsClear(next);
             if (IsBlocked) return;
+            // Let the grip sound finish before the hinge moves audibly. A blocked or
+            // reversed closing swing must never play a false impact at the jamb.
+            if (movementSoundPending && (TargetOpen ? next >= .12f : next == 0f))
+            {
+                movementSoundPending = false;
+                bool glass = hinge.Find("Single clear tempered pane") || hinge.Find("Reception glazing safety strip");
+                JEISound cue = glass
+                    ? (TargetOpen ? JEISound.GlassDoorOpen : JEISound.GlassDoorClose)
+                    : (TargetOpen ? JEISound.WoodDoorOpen : JEISound.WoodDoorClose);
+                JEIAudio.PlayAt(cue, InteractionPoint);
+            }
             remaining -= Mathf.Abs(next - progress);
             SetPose(next);
         }
@@ -164,8 +178,7 @@ public sealed class JEIRoomDoor : MonoBehaviour
     public static JEIRoomDoor FindLookTarget(JEITourController tour)
     {
         if (!tour || !tour.isActiveAndEnabled || !tour.view) return null;
-        // The third-person camera sits behind the player, so measure reach from the player's eyes.
-        Vector3 origin = tour.transform.TransformPoint(EyeOffset);
+        Vector3 origin = tour.EyePosition;
         Vector3 direction = tour.view.forward;
         var direct = ClosestHit(origin, direction, Reach, tour.transform);
         if (direct)

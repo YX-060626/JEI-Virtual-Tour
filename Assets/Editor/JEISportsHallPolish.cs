@@ -33,16 +33,17 @@ public static partial class JEIStructureBlockout
         {
             var floor5 = view.floors[4];
             var floor6 = view.floors[5];
-            PolishSportsHallSurfaces(floor5, floor6);
+            PolishSportsHallSurfaces(floor5);
             var steel = FitMat("Sports_Blue_Steel", new Color(.11f, .22f, .29f));
             BuildRoofStairSupports(floor5, steel);
+            if (floor6.Find("06_Enclosed_Archives")) JEIAfterHoursStairs.Apply(view);
             ApplyWorldTextDepth(scene);
             JEITourPerformanceSetup.InstallOnTour(view);
             Physics.SyncTransforms();
             VerifySportsAccess(view.floors[3], floor5);
             VerifySportsTerrace(floor5, floor6);
             VerifyRoofTerraceStairs(floor5, floor6);
-            VerifyRoofGarden(floor5, floor6);
+            if (view.roof) JEIAfterHoursAttic.VerifyRoutes(view);
             VerifyExpandedLift(view);
             VerifySportsHallMounts(floor5);
 
@@ -58,7 +59,7 @@ public static partial class JEIStructureBlockout
         Debug.Log("JEI_SPORTS_HALL_POLISH_SUCCESS");
     }
 
-    static void PolishSportsHallSurfaces(Transform floor5, Transform floor6)
+    static void PolishSportsHallSurfaces(Transform floor5)
     {
         ApplySportsEntryOak(floor5);
         BuildMountedSportsWayfinding(floor5);
@@ -67,10 +68,7 @@ public static partial class JEIStructureBlockout
         merged += BakeSmallDecorations(floor5.Find("Central basketball court"), "Basketball");
         merged += BakeSmallDecorations(floor5.Find("Badminton court"), "Badminton");
         merged += BakeSmallDecorations(floor5.Find("Table tennis area"), "TableTennis");
-        merged += BakeSmallDecorations(floor6.Find("Circular garden court and reflecting pool"), "ReflectingPool");
-        merged += BakeSmallDecorations(floor6.Find("Dry garden with red gravel and succulents"), "DryGarden");
-        merged += BakeSmallDecorations(floor6.Find("Woodland garden with layered foliage"), "WoodlandGarden");
-        Debug.Log($"JEI_DECOR_BATCHING: {merged} fewer MeshRenderers across the courts and roof gardens.");
+        Debug.Log($"JEI_DECOR_BATCHING: {merged} fewer MeshRenderers across the sports courts.");
     }
 
     static void ApplySportsEntryOak(Transform floor)
@@ -120,7 +118,7 @@ public static partial class JEIStructureBlockout
                 new Vector3(2.92f, .42f, .13f), steel);
             D(mount, "Oak wayfinding face", new Vector3(0, 0, -.044f),
                 new Vector3(2.84f, .37f, .055f), wood);
-            Label(mount, "05  SPORTS HALL   /   06  ROOF", new Vector3(0, 0, -.091f), .025f, SportsIvoryText);
+            Label(mount, "05  SPORTS HALL   /   06  ARCHIVE", new Vector3(0, 0, -.091f), .025f, SportsIvoryText);
         }
     }
 
@@ -145,7 +143,7 @@ public static partial class JEIStructureBlockout
             var created = !mesh;
             if (created) mesh = new Mesh();
             else mesh.Clear();
-            mesh.name = name;
+            mesh.name = Path.GetFileNameWithoutExtension(path);
             mesh.indexFormat = IndexFormat.UInt32;
             mesh.CombineMeshes(batch.Select(renderer => new CombineInstance
             {

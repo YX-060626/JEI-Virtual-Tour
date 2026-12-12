@@ -112,8 +112,17 @@ public static partial class JEIStructureBlockout
         SessionState.SetInt(FitoutRuntimeKey,0);
         try
         {
-            var v=Object.FindFirstObjectByType<JEIStructureView>();var hud=v.GetComponent<JEITourHUD>();if(!hud || hud.Expanded)throw new InvalidOperationException("Compact HUD missing.");
-            VerifyOneCamera();hud.ToggleHelp();if(!hud.Expanded)throw new InvalidOperationException("Help does not expand.");hud.ToggleHelp();
+            var v = Object.FindFirstObjectByType<JEIStructureView>();
+            var hud = v.GetComponent<JEITourHUD>();
+            if (!hud || !hud.IsMenuOpen || v.IsWalking)
+                throw new InvalidOperationException("Expected welcome screen before walking.");
+            VerifyOneCamera();
+            hud.BeginTour();
+            if (hud.IsMenuOpen) throw new InvalidOperationException("Welcome screen did not close.");
+            hud.ToggleHelp();
+            if (!hud.Expanded || Time.timeScale != 0f) throw new InvalidOperationException("Controls did not pause the tour.");
+            hud.ToggleHelp();
+            if (hud.IsMenuOpen || Time.timeScale != 1f) throw new InvalidOperationException("Closing controls did not resume the tour.");
             v.SetWalking(false);v.SetFloor(1);
             if (v.roof) foreach(var r in v.roof.GetComponentsInChildren<Renderer>(true))if(r.enabled)throw new InvalidOperationException("Pitched roof failed to hide with floor isolation.");
             var interior=v.floors[0].Find("06_Approved_Interiors") ?? v.floors[0].Find("06_Interior_Design");
@@ -147,7 +156,7 @@ public static partial class JEIStructureBlockout
                 {
                     VerifyRoomDoorInteraction(v);
                     File.WriteAllText(TourRefreshPreviews + "/Play_Mode.txt",
-                        "PASS: F input selects, opens and closes a room door in first and third person. The walking capsule traverses the open door.\n" +
+                        "PASS: F input selects, opens and closes a room door. The walking capsule traverses the open door.\n" +
                         "PASS: lift and floor switching remain functional.");
                 }
                 File.WriteAllText(UpperInteriorPreviews + "/Play_Mode.txt",
@@ -156,7 +165,7 @@ public static partial class JEIStructureBlockout
             else
             {
                 VerifyFitout();
-                File.WriteAllText(FitoutDocs+"/Runtime_Verification.txt","PASS: compact HUD and help expansion.\nPASS: furnished floor isolation and full roof restore on walking.\nPASS: one active camera/listener.\nPASS: furnished-room routes and open courtyard verified in Play mode.");
+                File.WriteAllText(FitoutDocs+"/Runtime_Verification.txt","PASS: welcome screen and pause/resume through the controls guide.\nPASS: furnished floor isolation and full roof restore on walking.\nPASS: one active camera/listener.\nPASS: furnished-room routes and open courtyard verified in Play mode.");
             }
             Debug.Log("JEI_FITOUT_RUNTIME_SUCCESS");
         }

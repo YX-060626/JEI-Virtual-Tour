@@ -21,7 +21,8 @@ public sealed class JEIGlassOfficeDoor : MonoBehaviour
 
     void Update()
     {
-        if (!Application.isPlaying) return;
+        if (!Application.isPlaying || Time.deltaTime <= 0f) return;
+        bool wasOpen = wantsOpen;
         if (!player || !player.isActiveAndEnabled)
             player = FindFirstObjectByType<JEITourController>();
 
@@ -43,8 +44,15 @@ public sealed class JEIGlassOfficeDoor : MonoBehaviour
         }
 
         Quaternion target = Quaternion.Euler(wantsOpen ? openLocalEuler : closedLocalEuler);
+        bool moving = Quaternion.Angle(transform.localRotation, target) > .01f;
         transform.localRotation = Quaternion.RotateTowards(transform.localRotation, target,
             degreesPerSecond * Time.deltaTime);
+        // Several office doors can share an XZ coordinate on different floors.
+        if (!moving || !player || !player.isActiveAndEnabled ||
+            Mathf.Abs(player.transform.position.y - transform.position.y) > 2.2f) return;
+        if ((!wasOpen && wantsOpen) || (!wantsOpen && Quaternion.Angle(transform.localRotation, target) <= .01f))
+            JEIAudio.PlayAt(wantsOpen ? JEISound.GlassDoorOpen : JEISound.GlassDoorClose,
+                transform.position + Vector3.up * 1.05f);
     }
 
     /// <summary>

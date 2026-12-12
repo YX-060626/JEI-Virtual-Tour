@@ -68,6 +68,11 @@ public static partial class JEIStructureBlockout
             if (action == "runtime") { SessionState.SetBool(RuntimeCheckKey, true); EditorApplication.isPlaying = true; }
             else if (action == "walk") { File.WriteAllText(ResultPath, "SUCCESS: " + VerifyWalking()); }
             else if (action == "capture") { Capture(); File.WriteAllText(ResultPath, "SUCCESS: previews refreshed."); }
+            else if (action == "after-hours") { ApplyAfterHours(); File.WriteAllText(ResultPath, "SUCCESS: After Hours applied."); }
+            else if (action == "after-hours-runtime") VerifyAndCaptureAfterHours();
+            else if (action == "stair-finishes") { ApplyStairFinishes(); File.WriteAllText(ResultPath, "SUCCESS: Stair finishes applied."); }
+            else if (action == "story-setup") { JEIMissingArchiveSetup.Configure(); File.WriteAllText(ResultPath, "SUCCESS: Story settings applied."); }
+            else if (action == "story-verify") VerifyMissingArchive();
             else Generate();
         }
         catch (Exception error) { File.WriteAllText(ResultPath, "ERROR: " + error); Debug.LogException(error); }

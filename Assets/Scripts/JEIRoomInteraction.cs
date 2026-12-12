@@ -19,7 +19,7 @@ public sealed class JEIRoomInteraction : MonoBehaviour
 
     void ReadDoorInput()
     {
-        if (Cursor.lockState != CursorLockMode.Locked)
+        if (!tour.isActiveAndEnabled || (tour.Menu && tour.Menu.BlocksTourInput) || Cursor.lockState != CursorLockMode.Locked)
         {
             Target = null;
             return;
@@ -34,7 +34,7 @@ public sealed class JEIRoomInteraction : MonoBehaviour
 
     void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || !Target || Cursor.lockState != CursorLockMode.Locked) return;
+        if (Event.current.type != EventType.Repaint || !Target || (tour.Menu && tour.Menu.BlocksTourInput) || Cursor.lockState != CursorLockMode.Locked) return;
         const float width = 174f;
         const float height = 36f;
         float scale = Mathf.Clamp(Screen.height / 900f, .65f, 2f);
