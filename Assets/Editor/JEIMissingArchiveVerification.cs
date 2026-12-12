@@ -122,7 +122,7 @@ public static partial class JEIStructureBlockout
             yield return StoryDelay(.30);
             ClickStoryButton("How to Play", checkHit: true);
             yield return StoryDelay(.28);
-            VerifyFirstPersonGuide(hud);
+            VerifyTourGuide(hud);
             StoryShot("26_How_To_Play");
             yield return StoryDelay(.25);
             ClickStoryButton("Back", checkHit: true);
@@ -194,16 +194,42 @@ public static partial class JEIStructureBlockout
             yield return () => !opening.BlocksGameplay;
             RequireAfterHours(opening.HasFlashlight && opening.FlashlightOn && tour.enabled && story.Progress.CurrentChapter == JEIArchiveProgress.Chapter.Building,
                 "Pickup must enable controls, flashlight and Chapter I.");
+            var flashlightProbe = view.floors[0].TransformPoint(new Vector3(-6f, .06f, -4.6f));
+            var beam = view.GetComponentsInChildren<Light>(true).Single(light => light.name == "Player flashlight");
+            PlaceStoryPlayer(tour, flashlightProbe, flashlightProbe + Vector3.up * 1.65f + Vector3.right);
+            RequireAfterHours(Vector3.Distance(tour.view.position, tour.EyePosition) < .03f, "Exploration must begin in first person.");
             PressTourKey(keyboard, Key.V, tour);
-            RequireAfterHours(Vector3.Distance(tour.view.position, tour.transform.TransformPoint(Vector3.up * 1.65f)) < .03f,
-                "The old perspective key must leave the walking camera at eye height.");
+            RequireAfterHours(Vector3.Distance(tour.view.position, tour.EyePosition) > .8f,
+                "V must move the same camera behind the player.");
+            yield return StoryDelay(.12);
+            RequireAfterHours(beam.enabled && Vector3.Distance(beam.transform.position, tour.EyePosition) < .65f &&
+                Vector3.Distance(beam.transform.position, tour.view.position) > .7f,
+                "The third-person flashlight must stay near the player.");
+            Vector3 previousBeamDirection = beam.transform.forward;
+            Vector3 angledTarget = tour.EyePosition + new Vector3(1f, -.38f, .65f);
+            tour.FaceWorldPosition(angledTarget);
+            yield return StoryDelay(.12);
+            RequireAfterHours(Vector3.Angle(beam.transform.forward, angledTarget - tour.EyePosition) < 1f &&
+                Vector3.Angle(previousBeamDirection, beam.transform.forward) > 25f,
+                "The active third-person flashlight must follow horizontal turns and vertical aim together.");
+            StoryShot("27_Third_Person_Flashlight");
+            yield return StoryDelay(.12);
             VerifyOneCamera();
             PressTourKey(keyboard, Key.Tab, view);
-            RequireAfterHours(!view.IsWalking, "Tab must still open the building overview.");
+            yield return StoryDelay(.1);
+            RequireAfterHours(!view.IsWalking && !beam.gameObject.activeInHierarchy,
+                "Tab must open the overview and hide the beam there.");
             VerifyOneCamera();
             PressTourKey(keyboard, Key.Tab, view);
-            RequireAfterHours(view.IsWalking, "Tab must still return to the walking view.");
+            yield return StoryDelay(.1);
+            RequireAfterHours(view.IsWalking && tour.IsThirdPerson && beam.isActiveAndEnabled,
+                "Tab must return to third-person exploration with the flashlight on.");
+            PressTourKey(keyboard, Key.V, tour);
+            yield return StoryDelay(.1);
+            RequireAfterHours(!tour.IsThirdPerson && beam.enabled && Vector3.Distance(tour.view.position, tour.EyePosition) < .03f,
+                "Switching back must restore the first-person eye position and keep the flashlight on.");
             VerifyOneCamera();
+            StoryReport("PASS — V switches perspectives. The third-person flashlight stays near the player and follows yaw and pitch. Tab hides and restores the beam.");
             RequireAfterHours(JEIAudio.CurrentScene == JEIAudioScene.Night, "Pickup must enter the night exploration mix.");
             RequireAfterHours(story.Progress.TrackedGroup == 0, "The HUD must start by tracking the first unfinished objective.");
             var emergencyLights = view.floors.Select(level => level.Find("Emergency Lights").GetComponentsInChildren<Light>()).ToArray();
@@ -358,6 +384,7 @@ public static partial class JEIStructureBlockout
             yield return StoryDelay(.30);
             PressTourKey(keyboard, Key.Escape, story);
             yield return StoryDelay(.16);
+            tour.SetThirdPerson(true);
             AimStoryTarget(view, tour, terminal.TransformPoint(new Vector3(0, .42f, -.04f)), 6);
             Vector3 returnPosition = tour.transform.position;
             Quaternion returnView = tour.view.rotation;
@@ -396,11 +423,12 @@ public static partial class JEIStructureBlockout
             ClickStoryButton(FreeExploreLabel, checkHit: true);
             yield return () => !opening.BlocksGameplay;
             yield return StoryDelay(.35);
-            RequireAfterHours(tour.enabled && Vector3.Distance(tour.transform.position, returnPosition) < .25f &&
-                Vector3.Distance(tour.view.position, tour.transform.TransformPoint(Vector3.up * 1.65f)) < .03f &&
+            RequireAfterHours(tour.enabled && tour.IsThirdPerson && beam.isActiveAndEnabled &&
+                Vector3.Distance(tour.transform.position, returnPosition) < .25f &&
                 Quaternion.Angle(tour.view.rotation, returnView) < .1f &&
                 !story.BlocksGameplay && story.Progress.Collected == 29 && JEIAudio.CurrentScene == JEIAudioScene.Exploring,
-                "Postgame must restore the safe location, first-person camera, controls, ambience and photo progress.");
+                "Postgame must restore the safe location, chosen camera, flashlight and progress.");
+            tour.SetThirdPerson(false);
             if (opening.FlashlightOn) PressTourKey(keyboard, Key.T, opening);
             yield return StoryDelay(.35);
             StoryShot("15_Restored_Exploration");
@@ -416,10 +444,10 @@ public static partial class JEIStructureBlockout
             yield return StoryDelay(.28);
             ClickStoryButton("How to Play", checkHit: true);
             yield return StoryDelay(.28);
-            VerifyFirstPersonGuide(hud);
+            VerifyTourGuide(hud);
             ClickStoryButton("Back", checkHit: true);
             yield return StoryDelay(.28);
-            StoryReport("PASS — Both How to Play entry points show current controls. The old V key leaves the walking camera at eye height, including after the ending.");
+            StoryReport("PASS — Both How to Play entry points list V, and the ending returns to the chosen perspective.");
             ClickStoryButton("Settings", checkHit: true);
             yield return StoryDelay(.28);
             ClickStoryButton("Audio", checkHit: true);
@@ -543,15 +571,14 @@ public static partial class JEIStructureBlockout
         ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
     }
 
-    static void VerifyFirstPersonGuide(JEITourHUD hud)
+    static void VerifyTourGuide(JEITourHUD hud)
     {
         RequireAfterHours(hud.Expanded, "How to Play did not open.");
         RequireVisibleStoryText("WASD / MOUSE");
         RequireVisibleStoryText("TAB");
-        RequireAfterHours(!hud.GetComponentsInChildren<TMP_Text>()
-            .Any(label => label.isActiveAndEnabled && (label.text == "V" ||
-                label.text.Contains("third", StringComparison.OrdinalIgnoreCase))),
-            "How to Play must omit the retired perspective shortcut.");
+        RequireAfterHours(hud.GetComponentsInChildren<TMP_Text>()
+            .Any(label => label.isActiveAndEnabled && label.text == "V"),
+            "How to Play must show the perspective shortcut.");
     }
 
     static void RequireVisibleStoryText(string text)

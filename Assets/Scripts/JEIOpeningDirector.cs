@@ -11,6 +11,8 @@ using UnityEngine.UI;
 public sealed class JEIOpeningDirector : MonoBehaviour
 {
     static readonly Vector2 TerminalSize = new(960f, 540f);
+    static readonly Vector3 FirstPersonBeamOffset = new(.18f, 1.53f, .10f);
+    static readonly Vector3 ThirdPersonBeamOffset = new(.19f, 1.48f, .21f);
     const float TerminalFront = -.049f;
     static readonly string[] RestorationStages =
     {
@@ -150,10 +152,17 @@ public sealed class JEIOpeningDirector : MonoBehaviour
 
     void LateUpdate()
     {
-        if (!HasFlashlight || !player || !player.gameObject.activeInHierarchy) return;
-        Vector3 eye = player.transform.TransformPoint(new Vector3(.18f, 1.53f, .1f));
-        beam.transform.SetPositionAndRotation(eye, cameraTransform.rotation);
-        heldFlashlight.gameObject.SetActive(!hidingHeldFlashlight && building.IsWalking);
+        if (!HasFlashlight || !player) return;
+        bool walking = building.IsWalking && player.gameObject.activeInHierarchy;
+        beam.gameObject.SetActive(walking);
+        bool thirdPerson = player.IsThirdPerson;
+        heldFlashlight.gameObject.SetActive(walking && !hidingHeldFlashlight && !thirdPerson);
+        if (!walking) return;
+
+        // The chase camera can move around obstacles independently of the player's aim.
+        Vector3 offset = thirdPerson ? ThirdPersonBeamOffset : FirstPersonBeamOffset;
+        Quaternion aim = BlocksGameplay ? cameraTransform.rotation : player.AimRotation;
+        beam.transform.SetPositionAndRotation(player.transform.TransformPoint(offset), aim);
     }
 
     IEnumerator Opening()

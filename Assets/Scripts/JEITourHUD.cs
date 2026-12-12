@@ -474,7 +474,7 @@ public class JEITourHUD : MonoBehaviour
     CanvasGroup BuildControls()
     {
         var screen = CreatePage("Controls screen");
-        var panel = Panel(screen, 820, 713);
+        var panel = Panel(screen, 820, 750);
         Title(panel, "How to Play", 40, 34, 740, 60, 42);
         Rule(panel, 42, 104, 80);
 
@@ -484,6 +484,7 @@ public class JEITourHUD : MonoBehaviour
         {
             ("WASD / MOUSE", "Move and look around"),
             ("SHIFT / SPACE", "Toggle walk or run / jump"),
+            ("V", "Switch between first-person and third-person views"),
             ("F", "Open or close a nearby room door"),
             ($"E / 1–{(lift ? lift.FloorCount : floors)}", "Call the lift / choose a floor inside"),
             ("G / T", "Interact with archives / toggle flashlight"),

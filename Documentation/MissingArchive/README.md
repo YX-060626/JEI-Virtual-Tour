@@ -1,6 +1,6 @@
 # The Missing Archive
 
-Open `Assets/Scenes/JEI_Floor_Structure.unity` in Unity 6000.3.27f2. The story uses the existing six-floor tour scene with first-person exploration. **Start Game** begins at the ground-floor terminal. Press **Tab** for the building overview. The fictional outage is part of the game story.
+Open `Assets/Scenes/JEI_Floor_Structure.unity` in Unity 6000.3.27f2. **Start Game** begins in first person at the ground-floor terminal. During exploration, press **V** to switch views and **Tab** to open the building overview. The fictional outage is part of the game story.
 
 ## Archive locations
 
@@ -20,7 +20,7 @@ The HUD and map track one unfinished objective at a time. Completing the tracked
 
 During the outage, low-level ambient light and emergency lights along both corridors keep navigation points visible. The entrance terminal has a separate warm desk light. The main interior lights come on floor by floor after the archive is restored.
 
-The Floor 6 computer shows the archive count on its own screen. Restore Archive verifies the records in five steps, illuminates the archive room and then brings Floors 6 through 1 back online over an exterior night shot. Press Esc or select **Skip cinematic** to go directly to the completed state. **Continue Exploring** returns to the saved first-person position and view direction in the same scene.
+The Floor 6 computer shows the archive count on its own screen. Restore Archive verifies the records in five steps, illuminates the archive room and then brings Floors 6 through 1 back online over an exterior night shot. Press Esc or select **Skip cinematic** to go directly to the completed state. **Continue Exploring** returns to the saved perspective, position and viewing direction in the same scene.
 
 **Settings → Audio** is available from the main and pause menus. The four faders take effect immediately and are saved for the next launch. The game uses environmental sound and action cues throughout the story. See the [audio inventory and source information](Audio/README.md).
 

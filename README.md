@@ -12,12 +12,13 @@ Open **Assets/Scenes/JEI_Floor_Structure.unity** in **Unity 6000.3.27f2** and pr
 | --- | --- |
 | WASD + mouse | Move and look |
 | Shift / Space | Toggle walk or run / jump |
+| V | Switch between first-person and third-person views |
 | F | Open or close a nearby room door |
 | G | Collect or revisit an archive, or access the restoration terminal |
 | T | Toggle the flashlight after pickup |
 | J / M | Open the archive journal / full map |
 | E, then 1–6 in the cabin | Call the lift and select a floor |
-| Tab | Switch between first-person exploration and the building overview |
+| Tab | Switch between exploration and the building overview |
 | Drag / scroll | Orbit and zoom in overview |
 | 1–6 / 0 | Isolate a floor / restore the whole building in overview |
 | R | Toggle the roof in overview |
