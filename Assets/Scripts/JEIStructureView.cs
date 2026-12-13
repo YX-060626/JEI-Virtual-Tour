@@ -45,8 +45,36 @@ public class JEIStructureView : MonoBehaviour
 
     Vector3 FocusPoint { get { return target != null ? target.position : Vector3.zero; } }
 
+    // The same gallery exists in older saved scenes with oversized lettering.
+    public const string GalleryLibrary = "06_Library__Collections_and_Reading";
+    public const float CollectionLetterSize = .032f;
+    public static bool FitCollectionLabel(Transform library)
+    {
+        if (!library) return false;
+        var sign = library.Find("Collection wall sign");
+        var label = library.Find("Text__LIBRARY COLLECTION");
+        if (!sign || !label || !label.TryGetComponent(out TextMesh text) ||
+            !label.TryGetComponent(out Renderer ink) || !sign.TryGetComponent(out Renderer plaque))
+            return false;
+
+        // These siblings have parallel faces. Measure in their common parent's units.
+        var area = Vector3.Scale(plaque.localBounds.size, sign.localScale);
+        var letters = Vector3.Scale(ink.localBounds.size, label.localScale);
+        float size = CollectionLetterSize;
+        if (letters.x > 0 && letters.y > 0 && text.characterSize > 0)
+        {
+            float scale = Mathf.Min(area.x * .88f / letters.x, area.y * .76f / letters.y);
+            size = Mathf.Min(size, text.characterSize * scale);
+        }
+        if (Mathf.Approximately(text.characterSize, size)) return false;
+        text.characterSize = size;
+        return true;
+    }
+
     void Start()
     {
+        if (floors.Length >= 4 && floors[3])
+            FitCollectionLabel(floors[3].Find(GalleryLibrary));
         menu = GetComponent<JEITourHUD>();
         overviewCamera = GetComponent<Camera>();
         overviewListener = GetComponent<AudioListener>();

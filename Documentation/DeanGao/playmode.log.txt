@@ -1,0 +1,55 @@
+DEAN_START
+DEAN_OPEN 1 Patrol P=(0.35, 0.03, -10.90) A=(0.00, 0.00, 0.00) D=10.90567 active=False grounded=True G=0
+DEAN_PATROL 2 Patrol P=(10.00, 3.64, 4.60) A=(-13.00, 3.61, -4.30) D=24.66249 active=True grounded=True G=10
+DEAN_PATH 2 (10.90, 3.60, 4.50) True PathComplete 9.900505 (1.00, 3.61, 4.60) (10.90, 3.61, 4.50)
+DEAN_PATH 2 (-15.00, 3.60, -2.40) True PathComplete 20.72873 (1.00, 3.61, 4.60) (-12.71, 3.61, 3.74) (-12.98, 3.61, 3.47) (-13.86, 3.61, -1.71) (-14.08, 3.61, -1.98) (-15.00, 3.61, -2.40)
+DEAN_PATH 2 (15.00, 3.60, -2.40) True PathComplete 18.73332 (1.00, 3.61, 4.60) (12.71, 3.61, 3.74) (12.98, 3.61, 3.47) (13.86, 3.61, -1.71) (14.08, 3.61, -1.98) (15.00, 3.61, -2.40)
+DEAN_FOOTSTEPS OK
+DEAN_BEAM 2 Alert P=(7.00, 3.64, 4.60) A=(-4.00, 3.61, 4.60) D=11.00002 active=True grounded=True G=10
+DEAN_INVESTIGATE 2 Investigate P=(7.00, 3.64, 4.60) A=(-3.41, 3.61, 4.60) D=10.41 active=True grounded=True G=10
+DEAN_CONFIRMING 2 Alert P=(4.00, 3.64, 4.60) A=(-1.00, 3.61, 4.60) D=5.000051 active=True grounded=True G=10
+DEAN_RENDER DeanGao_Eyelid Ember DeanGao_Eye_White DeanGao_Eyelid Ember DeanGao_Eye_White
+DEAN_SIGHT 2 Chase P=(4.00, 3.64, 4.60) A=(-0.33, 3.61, 4.60) D=4.335052 active=True grounded=True G=10
+DEAN_SOUND True
+DEAN_SEARCH 2 Search P=(-11.00, 3.64, -4.60) A=(4.29, 3.61, 4.89) D=18.00022 active=True grounded=True G=10
+DEAN_SEARCHDONE 2 Patrol P=(-11.00, 3.64, -4.60) A=(5.84, 3.61, 5.29) D=19.52941 active=True grounded=True G=10
+DEAN_PATROL 3 Patrol P=(10.00, 7.24, 4.60) A=(-11.94, 7.21, -4.60) D=23.79371 active=True grounded=True G=13
+DEAN_PATH 3 (10.90, 7.20, 4.50) True PathComplete 9.900505 (1.00, 7.21, 4.60) (10.90, 7.21, 4.50)
+DEAN_PATH 3 (-15.00, 7.20, -2.40) True PathComplete 20.72873 (1.00, 7.21, 4.60) (-12.71, 7.21, 3.74) (-12.98, 7.21, 3.47) (-13.86, 7.21, -1.71) (-14.08, 7.21, -1.98) (-15.00, 7.21, -2.40)
+DEAN_PATH 3 (15.00, 7.20, -2.40) True PathComplete 18.73332 (1.00, 7.21, 4.60) (12.71, 7.21, 3.74) (12.98, 7.21, 3.47) (13.86, 7.21, -1.71) (14.08, 7.21, -1.98) (15.00, 7.21, -2.40)
+DEAN_HEARD 3 Investigate P=(4.00, 7.24, 4.60) A=(0.47, 7.21, 4.60) D=3.52706 active=True grounded=True G=13
+DEAN_CONFIRMING 3 Alert P=(4.00, 7.24, 4.60) A=(-1.00, 7.21, 4.60) D=5.000051 active=True grounded=True G=13
+DEAN_RENDER DeanGao_Eyelid Ember DeanGao_Eye_White DeanGao_Eyelid Ember DeanGao_Eye_White
+DEAN_SIGHT 3 Chase P=(4.00, 7.24, 4.60) A=(-0.22, 7.21, 4.60) D=4.220214 active=True grounded=True G=13
+DEAN_SOUND True
+DEAN_SEARCH 3 Search P=(-11.00, 7.24, -4.60) A=(4.00, 7.21, 4.60) D=17.59661 active=True grounded=True G=13
+DEAN_BEFORE 4 Patrol P=(11.49, 10.84, -10.25) A=(4.00, 7.21, 4.60) D=17.0197 active=False grounded=True G=16
+DEAN_PATH 4 (10.90, 10.80, 4.50) True PathComplete 16.16704 (11.50, 10.81, -10.25) (11.50, 10.81, -8.53) (9.08, 10.81, 0.00) (9.08, 10.81, 3.47) (9.35, 10.81, 3.74) (10.90, 10.81, 4.50)
+DEAN_PATH 4 (-15.00, 10.80, -2.40) True PathComplete 31.71884 (11.50, 10.81, -10.25) (11.50, 10.81, -11.55) (11.22, 10.81, -11.83) (10.45, 10.81, -12.21) (2.75, 10.81, -12.21) (2.48, 10.81, -11.94) (-0.11, 10.81, -7.21) (-0.39, 10.81, -6.93) (-15.00, 10.81, -2.40)
+DEAN_PATH 4 (15.00, 10.80, -2.40) True PathComplete 8.596949 (11.50, 10.81, -10.25) (15.00, 10.81, -2.40)
+DEAN_EVENT 4 Chase P=(11.49, 10.84, -10.25) A=(-5.99, 10.81, -7.00) D=17.7781 active=True grounded=True G=21
+DEAN_TRAVEL 4 Chase P=(11.49, 10.84, -10.25) A=(-3.46, 10.81, -6.92) D=15.31446 active=True grounded=True G=21
+DEAN_CATCH 4 Catch P=(10.00, 10.84, -5.00) A=(9.16, 10.81, -5.00) D=0.8403015 active=True grounded=True G=21
+DEAN_RETRY 4 Patrol P=(8.00, 10.84, -6.00) A=(9.16, 10.81, -5.00) D=1.5317 active=False grounded=True G=21
+DEAN_SECOND 4 Chase P=(8.00, 10.84, -6.00) A=(-7.73, 10.81, 4.39) D=18.85277 active=True grounded=True G=21
+DEAN_STAIRSTART 4 Chase P=(16.77, 10.84, -2.40) A=(-7.40, 10.81, 3.64) D=24.90336 active=True grounded=True G=21
+DEAN_HALFLANDING 4 Chase P=(16.80, 12.64, 2.37) A=(-7.00, 10.81, 2.75) D=23.87202 active=True grounded=True G=21
+DEAN_STAIRDONE 5 Patrol P=(15.00, 14.44, -2.37) A=(-7.00, 10.81, 2.75) D=22.8755 active=False grounded=True G=21
+DEAN_CLEARED 4 Patrol P=(10.90, 10.84, 4.52) A=(-7.00, 10.81, 2.75) D=17.98719 active=False grounded=True G=21
+DEAN_BEFORE 5 Patrol P=(-9.40, 14.44, 9.50) A=(-7.00, 10.81, 2.75) D=8.030376 active=False grounded=True G=21
+DEAN_PATH 5 (10.90, 14.40, 4.50) True PathComplete 20.9067 (-9.40, 14.41, 9.50) (10.90, 14.41, 4.50)
+DEAN_PATH 5 (-15.00, 14.40, -2.40) True PathComplete 13.42351 (-9.40, 14.41, 9.50) (-13.86, 14.41, -1.71) (-14.08, 14.41, -1.98) (-15.00, 14.41, -2.40)
+DEAN_PATH 5 (15.00, 14.40, -2.40) True PathComplete 27.18779 (-9.40, 14.41, 9.50) (9.35, 14.41, -0.33) (15.00, 14.41, -2.40)
+DEAN_EVENT 5 Chase P=(-9.40, 14.44, 9.50) A=(-1.00, 14.41, -5.99) D=17.62303 active=True grounded=True G=29
+DEAN_TRAVEL 5 Chase P=(-9.40, 14.44, 9.50) A=(-2.28, 14.41, -3.64) D=14.9484 active=True grounded=True G=29
+DEAN_RETRY5 5 Patrol P=(-10.00, 14.44, 8.00) A=(-7.20, 14.41, 8.00) D=2.800091 active=False grounded=True G=29
+DEAN_REARM5 5 Chase P=(-10.00, 14.44, 8.00) A=(-0.93, 14.41, -4.20) D=15.20021 active=True grounded=True G=29
+DEAN_RUNLIFT 5 Chase P=(10.81, 14.44, 4.53) A=(5.46, 14.41, 5.06) D=5.38345 active=True grounded=True G=29
+DEAN_RIDING 5 Chase P=(10.90, 14.73, 1.84) A=(10.81, 14.41, 4.53) D=2.718861 active=True grounded=True G=29
+DEAN_LIFTEXIT 6 Patrol P=(10.90, 21.65, 1.84) A=(2.00, 21.62, -7.00) D=12.54037 active=False grounded=True G=29
+DEAN_CLEARED 5 Patrol P=(10.90, 14.44, 4.52) A=(2.00, 21.62, -7.00) D=16.23406 active=False grounded=True G=29
+DEAN_SIX 6 Patrol P=(-0.85, 21.64, -9.47) A=(2.00, 21.62, -7.00) D=3.771422 active=False grounded=True G=29
+DEAN_CONVERSION 6 Friendly P=(-0.85, 21.64, -9.47) A=(2.00, 21.62, -7.00) D=3.771422 active=False grounded=True G=29
+DEAN_END 6 Friendly P=(-0.85, 21.64, -9.47) A=(2.00, 21.62, -7.00) D=3.771422 active=False grounded=True G=29
+DEAN_TALK True
+DEAN_PASS

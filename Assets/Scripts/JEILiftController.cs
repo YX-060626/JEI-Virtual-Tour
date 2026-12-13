@@ -52,8 +52,6 @@ public sealed class JEILiftController : MonoBehaviour
     bool carryingPlayer;
     bool originalControllerState;
     MeshRenderer[] cabinRenderers;
-    GUIStyle promptStyle;
-    Font promptFont;
     JEITourHUD tourHUD;
     Transform cabinAudioEmitter;
 
@@ -353,39 +351,19 @@ public sealed class JEILiftController : MonoBehaviour
             p.z > CabinSafeFrontZ && p.z < LandingZ + player.radius + .065f;
     }
 
-    void OnGUI()
+    internal string InteractionPrompt()
     {
-        if (!overview.IsWalking) return;
+        if (carryingPlayer) return $"Lift moving to floor {destinationFloor}";
+        if (IsInsideCabin()) return $"Floor {currentFloor} · Press 1–{FloorCount} to select a floor";
+        if ((phase == Phase.Open || phase == Phase.Opening || phase == Phase.Closing) && DoorwayOccupied())
+            return "Step fully inside or return to the corridor";
         int landing = NearbyLanding();
-        string message;
-        if (carryingPlayer) message = $"Lift moving to floor {destinationFloor}";
-        else if (IsInsideCabin()) message = $"Floor {currentFloor} · Press 1–{FloorCount} to select a floor";
-        else if ((phase == Phase.Open || phase == Phase.Opening || phase == Phase.Closing) && DoorwayOccupied())
-            message = "Step fully inside or return to the corridor";
-        else if (landing == 0) return;
-        else if (phase == Phase.Closing && currentFloor == landing && destinationFloor == currentFloor)
-            message = "Doors closing · E to reopen";
-        else if (IsMoving || phase == Phase.Closing) message = $"Lift moving to floor {destinationFloor}";
-        else if (currentFloor == landing && (phase == Phase.Open || phase == Phase.Opening)) message = $"Step inside · Press 1–{FloorCount}";
-        else message = "E   Call lift / Open doors";
-
-        if (promptStyle == null)
-        {
-            promptFont = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Arial" }, 18);
-            promptStyle = new GUIStyle { font = promptFont, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-            promptStyle.normal.textColor = new Color(.88f, .97f, .94f);
-        }
-        float scale = Mathf.Clamp(Screen.height / 900f, .7f, 1.8f);
-        promptStyle.fontSize = Mathf.RoundToInt(scale * 16f);
-        float width = Mathf.Min(Screen.width - 16f, 390f * scale);
-        var rect = new Rect((Screen.width - width) * .5f, Screen.height - 83f * scale, width, 44f * scale);
-        GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0,
-            new Color(.045f, .078f, .1f, .92f), 0, 8f * scale);
-        GUI.Label(rect, message, promptStyle);
-    }
-
-    void OnDestroy()
-    {
-        if (promptFont) Destroy(promptFont);
+        if (landing == 0) return null;
+        if (phase == Phase.Closing && currentFloor == landing && destinationFloor == currentFloor)
+            return "Doors closing · E to reopen";
+        if (IsMoving || phase == Phase.Closing) return $"Lift moving to floor {destinationFloor}";
+        if (currentFloor == landing && (phase == Phase.Open || phase == Phase.Opening))
+            return $"Step inside · Press 1–{FloorCount}";
+        return "E — Call lift / Open doors";
     }
 }

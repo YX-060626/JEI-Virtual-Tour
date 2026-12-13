@@ -75345,7 +75345,7 @@ TextMesh:
   m_GameObject: {fileID: 173206538}
   m_Text: LIBRARY COLLECTION
   m_OffsetZ: 0
-  m_CharacterSize: 0.068
+  m_CharacterSize: 0.032
   m_LineSpacing: 1
   m_Anchor: 4
   m_Alignment: 1

@@ -29,11 +29,17 @@ public class JEITourHUD : MonoBehaviour
     JEITourController tour;
     JEIAfterHoursMenuCamera presentation;
     Canvas canvas;
+    internal Transform Interface => canvas.transform;
     CanvasGroup main, about, pause, controls, settings, audioSettings, visiblePage;
     readonly (JEIAudioBus bus, Slider slider, TMP_Text value)[] volumeControls = new (JEIAudioBus, Slider, TMP_Text)[4];
     EventSystem eventSystem;
     Notice movementNotice;
+    JEILiftController lift;
+    JEIRoomInteraction rooms;
+    RectTransform promptBar;
+    TextMeshProUGUI promptLabel;
     TMP_FontAsset titleFont;
+    internal TMP_FontAsset DisplayFont => titleFont;
     Texture2D vignette, roundedTexture;
     Sprite roundedSprite;
     Page page = Page.Main;
@@ -62,7 +68,11 @@ public class JEITourHUD : MonoBehaviour
     {
         overview = GetComponent<JEIStructureView>();
         if (overview.walkPlayer && overview.walkPlayer.TryGetComponent(out tour))
+        {
             tour.Menu = this;
+            rooms = tour.GetComponent<JEIRoomInteraction>();
+        }
+        lift = FindFirstObjectByType<JEILiftController>();
 
         if (restartScene == gameObject.scene.path)
         {
@@ -150,12 +160,34 @@ public class JEITourHUD : MonoBehaviour
 
     void LateUpdate()
     {
-        bool walking = overview.IsWalking && tour && !IsMenuOpen && (!story || !story.BlocksGameplay);
+        bool walking = overview.IsWalking && tour && !BlocksTourInput;
         if (!walking || !wasWalking) movementNotice.Hide();
         else if (tour.IsRunning != wasRunning) movementNotice.Show(tour.IsRunning ? "RUNNING" : "WALKING");
         if (tour) wasRunning = tour.IsRunning;
         wasWalking = walking;
         movementNotice.Tick();
+        SetInteractionPrompt(walking ? CurrentPrompt() : null);
+    }
+
+    string CurrentPrompt()
+    {
+        // One prompt at a time. The archive being examined takes priority over nearby doors.
+        if (story && !string.IsNullOrEmpty(story.InteractionPrompt)) return story.InteractionPrompt;
+        string door = rooms && rooms.isActiveAndEnabled ? rooms.InteractionPrompt() : null;
+        return door ?? (lift && lift.isActiveAndEnabled ? lift.InteractionPrompt() : null);
+    }
+
+    void SetInteractionPrompt(string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            if (promptBar.gameObject.activeSelf) promptBar.gameObject.SetActive(false);
+            return;
+        }
+        if (!promptBar.gameObject.activeSelf) promptBar.gameObject.SetActive(true);
+        if (promptLabel.text == message) return;
+        promptLabel.text = message;
+        promptBar.sizeDelta = new Vector2(Mathf.Ceil(promptLabel.preferredWidth) + 48f, 58f);
     }
 
     public void BeginTour() => TryBeginTour(TourMode.FreeExploration);
@@ -323,6 +355,18 @@ public class JEITourHUD : MonoBehaviour
         settings = BuildSettings();
         audioSettings = BuildAudioSettings();
         movementNotice = new Notice(canvas.transform, "Movement notice", roundedSprite);
+
+        // The tour canvas scales from 1600 x 900. 30 units give 36 px at 1080p and 72 px at 4K.
+        promptBar = Anchor(canvas.transform, "Interaction prompt", new Vector2(.5f, 0f),
+            new Vector2(.5f, 0f), new Vector2(0f, 58f), new Vector2(0f, 56f));
+        Fill(promptBar, new Color32(12, 16, 20, 222), sprite: roundedSprite);
+        promptLabel = Label(promptBar, "Interaction text", 0, 0, 0, 0, 30, JEICinematicUI.Text,
+            TextAlignmentOptions.Center, FontStyles.Bold);
+        promptLabel.text = string.Empty;
+        promptLabel.textWrappingMode = TextWrappingModes.NoWrap;
+        promptLabel.rectTransform.anchorMin = Vector2.zero;
+        promptLabel.rectTransform.anchorMax = Vector2.one;
+        promptBar.gameObject.SetActive(false);
     }
 
     CanvasGroup BuildMain()
@@ -351,16 +395,17 @@ public class JEITourHUD : MonoBehaviour
     CanvasGroup BuildAbout()
     {
         var screen = CreatePage("About screen");
-        var panel = Panel(screen, 750, 430);
+        var panel = Panel(screen, 790, 564);
         Title(panel, "About the Game", 42, 40, 666, 60, 42);
         Rule(panel, 42, 116, 84);
         Label(panel,
             "Explore the Manchester Metropolitan Joint Institute at Hubei University after closing time. Walk through six floors of classrooms, offices and shared spaces, then climb to the archive beneath the roof.",
             42, 147, 666, 100, 24, Ivory);
         Label(panel,
-            "The outage and missing records are fictional. The archive contains real photographs supplied for this project.",
-            42, 266, 666, 62, 21, Body);
-        AddButton(panel, "Back", 42, 344, 170, () => Show(Page.Main));
+            "The outage, missing records and encounters with the dean are fictional. The archive contains real photographs supplied for this project.",
+            42, 266, 706, 76, 20, Body);
+        Label(panel, "Music by Kevin MacLeod (incompetech.com)\nCome Play with Me (USUAN1400042, edited for level and looping)\nUnseen Horrors, Chase Pulse Faster, Bathed in the Light\nCC BY 4.0   https://creativecommons.org/licenses/by/4.0/", 42, 346, 710, 110, 17, Body);
+        AddButton(panel, "Back", 42, 475, 170, () => Show(Page.Main));
         return screen;
     }
 
@@ -474,16 +519,17 @@ public class JEITourHUD : MonoBehaviour
     CanvasGroup BuildControls()
     {
         var screen = CreatePage("Controls screen");
-        var panel = Panel(screen, 820, 750);
+        var panel = Panel(screen, 820, 830);
         Title(panel, "How to Play", 40, 34, 740, 60, 42);
         Rule(panel, 42, 104, 80);
 
         int floors = overview.floors.Length;
-        var lift = FindFirstObjectByType<JEILiftController>();
         var rows = new (string key, string action)[]
         {
             ("WASD / MOUSE", "Move and look around"),
             ("SHIFT / SPACE", "Toggle walk or run / jump"),
+            ("STAMINA", "Recover by walking. Save your sprint for an escape."),
+            ("DEAN GAO", "Break sight on 2F–3F. Leave the floor on 4F–5F."),
             ("V", "Switch between first-person and third-person views"),
             ("F", "Open or close a nearby room door"),
             ($"E / 1–{(lift ? lift.FloorCount : floors)}", "Call the lift / choose a floor inside"),

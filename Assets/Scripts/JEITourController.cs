@@ -17,6 +17,21 @@ public class JEITourController : MonoBehaviour
     public float runSpeed = 5.8f;
     public float jumpHeight = .9f;
     public float gravity = 18f;
+    internal JEIEndurance Endurance { get; set; }
+
+    internal void ReturnToLanding(Vector3 point, Vector3 look)
+    {
+        controller.enabled = false;
+        transform.position = point;
+        controller.enabled = true;
+        verticalSpeed = 0;
+        PlanarVelocity = Vector3.zero;
+        IsRunning = false;
+        ignoreLookFrame = true;
+        walkingAudio?.ResetMovement();
+        FaceWorldPosition(look);
+    }
+
     public bool IsRunning { get; private set; }
     public bool IsThirdPerson { get; private set; }
     public bool IsGrounded { get { return controller != null && controller.isGrounded; } }
@@ -97,7 +112,7 @@ public class JEITourController : MonoBehaviour
             {
                 if (keyboard.vKey.wasPressedThisFrame) SetThirdPerson(!IsThirdPerson);
                 if (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame)
-                    IsRunning = !IsRunning;
+                    IsRunning = !IsRunning && (Endurance == null || !Endurance.Winded);
                 jump = keyboard.spaceKey.wasPressedThisFrame;
                 input = Vector2.ClampMagnitude(new Vector2((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
                     (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0)), 1);
@@ -125,6 +140,11 @@ public class JEITourController : MonoBehaviour
         if ((hits & CollisionFlags.Above) != 0 && verticalSpeed > 0) verticalSpeed = 0;
         if ((hits & CollisionFlags.Below) != 0 && verticalSpeed < 0) verticalSpeed = -2;
         PlanarVelocity = Vector3.ProjectOnPlane((transform.position - before) / deltaTime, Vector3.up);
+        if (Endurance != null && !(Menu && Menu.BlocksTourInput))
+        {
+            Endurance.Tick(IsRunning && input.sqrMagnitude > .001f && PlanarVelocity.sqrMagnitude > .04f, deltaTime);
+            if (Endurance.Winded) IsRunning = false;
+        }
         walkingAudio?.AdvanceSteps(IsRunning, controller.isGrounded, impactVelocity,
             input.sqrMagnitude > .001f ? PlanarVelocity.magnitude * deltaTime : 0f, deltaTime);
     }
@@ -156,7 +176,7 @@ public class JEITourController : MonoBehaviour
     {
         if (!view) return;
         Quaternion rotation = AimRotation;
-        Vector3 eye = EyePosition;
+        Vector3 eye = EyePosition + Vector3.up * (Endurance?.Bob ?? 0f);
         if (!IsThirdPerson)
         {
             view.SetPositionAndRotation(eye, rotation);

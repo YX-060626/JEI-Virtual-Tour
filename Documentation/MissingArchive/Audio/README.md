@@ -1,6 +1,6 @@
 # The Missing Archive audio
 
-The game has no background score. The title menu uses quiet interface cues. During play, indoor air gives way to outdoor wind as the player leaves the building. The exterior finale uses the same outdoor ambience.
+Normal exploration uses Kevin MacLeod’s *Come Play with Me*. See the [music credits, license and loop edits](../../DeanGao/Audio.md) for this track and the danger, pursuit and ending cues. The title menu uses quiet interface cues. During play, indoor air gives way to outdoor wind as the player leaves the building. The exterior finale uses the same outdoor ambience.
 
 | Sound | Source and license |
 | --- | --- |

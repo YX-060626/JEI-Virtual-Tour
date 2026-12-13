@@ -61,6 +61,7 @@ public sealed class JEIAudio : MonoBehaviour
     }
 
     public static JEIAudioScene CurrentScene => Instance.environment;
+    internal static AudioMixerGroup Output(JEIAudioBus bus) => Instance.groups[(int)bus];
     public static bool HasMixer => Instance.mixerReady;
     public static bool IsPaused => Instance.paused;
     public static float GetVolume(JEIAudioBus bus) => Instance.volumes[(int)bus];

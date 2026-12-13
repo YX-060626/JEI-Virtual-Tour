@@ -30,19 +30,26 @@ public sealed class JEIOpeningDirector : MonoBehaviour
     Transform cameraTransform, deskFlashlight, heldFlashlight;
     Camera walkCamera;
     Light beam;
+    internal Light Beam => beam;
+    internal bool Captured { get; set; }
+    internal void FlashCircuit(int floor, float level) => interiorLighting?.SetFloor(floor - 1, level);
     Action openingFinished, returnFromTerminal, endingFinished;
     Func<bool> gameplayAvailable;
     Canvas terminal;
     TextMeshProUGUI terminalStatus, titleText, bodyText, buttonText;
     Material monitorHousing, monitorGlass;
     Button terminalButton;
+    JEIBriefingArt briefingArt;
+    TextMeshProUGUI pageNumber;
     Image fade;
     Coroutine typing;
     Action pageAction;
     bool accepted, ended, initialized, terminalReady;
     JEIRestoredLighting interiorLighting;
     GraphicRaycaster archiveRaycaster;
-    TextMeshProUGUI archiveHeading, archiveCount, archivePercent, archiveBody;
+    TextMeshProUGUI archiveHeading, archiveCount, archivePercent, archiveBody, archiveCaption;
+    RawImage archivePhoto;
+    RectTransform archiveLock;
     TextMeshProUGUI[] stageLabels;
     GameObject[] stageChecks;
     RectTransform archiveProgress, archiveTrack;
@@ -120,6 +127,7 @@ public sealed class JEIOpeningDirector : MonoBehaviour
     {
         if (!ArchiveTerminalVisible || IsEnding || returningCamera) return;
         HideArchiveControls();
+        acceptRestoration = null;
         ShowArchiveStatus(ended ? "ARCHIVE RESTORED" : "AWAITING RECORDS");
         StartCoroutine(ReturnCamera(false, returnFromTerminal));
     }
@@ -156,7 +164,7 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         bool walking = building.IsWalking && player.gameObject.activeInHierarchy;
         beam.gameObject.SetActive(walking);
         bool thirdPerson = player.IsThirdPerson;
-        heldFlashlight.gameObject.SetActive(walking && !hidingHeldFlashlight && !thirdPerson);
+        heldFlashlight.gameObject.SetActive(walking && !Captured && !hidingHeldFlashlight && !thirdPerson);
         if (!walking) return;
 
         // The chase camera can move around obstacles independently of the player's aim.
@@ -184,18 +192,21 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         yield return Fade(1f, 0f, 1.5f);
         fade.gameObject.SetActive(false);
 
-        Vector3 target = ground.TransformPoint(new Vector3(.35f, 1.46f, -9.91f));
-        Quaternion targetRotation = Quaternion.LookRotation(ground.TransformPoint(new Vector3(.35f, 1.42f, -9.40f)) - target, ground.up);
-        yield return MoveCamera(target, targetRotation, 2.4f);
-        terminal.worldCamera = cameraTransform.GetComponent<Camera>();
+        // Frame the actual display and keep the bezel in shot, including at narrower aspects.
+        Transform monitor = terminal.transform;
+        float fitHeight = Mathf.Max(TerminalSize.y * monitor.lossyScale.y,
+            TerminalSize.x * monitor.lossyScale.x / walkCamera.aspect);
+        float distance = fitHeight / (1.54f * Mathf.Tan(walkCamera.fieldOfView * Mathf.Deg2Rad * .5f));
+        yield return MoveCamera(monitor.position - monitor.forward * distance, monitor.rotation, 2.4f);
+        terminal.worldCamera = walkCamera;
         terminal.gameObject.SetActive(true);
         JEIAudio.Play(JEISound.TerminalBoot);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-        ShowPage("SYSTEM OFFLINE", "The archive is missing.",
-            "The institute's photographic records have been lost.\nIts corridors, classrooms and memories remain in darkness.\nRecover the missing archives and restore the light.",
-            "CONTINUE →", () => ShowPage("", "Your mission begins here.",
-            "Explore the first five floors.\nRecover all missing photographic records.\nReturn them to the archive room on Floor 6.\nRestore the archive. Restore the light.\nA flashlight has been prepared for you.",
+        ShowPage(1, "SYSTEM OFFLINE", "The archive is missing.",
+            "When the lights went out, every photo\nin the institute’s archive disappeared.\n\nTake the flashlight. Search Floors 1–5.\nBring the photos to the archive room\non Floor 6 to restore power.",
+            "CONTINUE →", () => ShowPage(2, "SECURITY WARNING", "Avoid Dean Gao.",
+            "She patrols Floors 2 and 3. Walk quietly.\nKeep your flashlight pointed away from her.\nIf caught, you’ll return to a checkpoint.\n\nOn Floors 4 and 5, the last photo starts\na chase. Leave the floor by stairs or lift.",
             "ACCEPT MISSION →", AcceptMission));
     }
 
@@ -204,7 +215,11 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         if (accepted) return;
         accepted = true;
         terminalButton.interactable = false;
-        terminalStatus.text = "";
+        terminalReady = false;
+        briefingArt.SetPage(0);
+        pageNumber.text = "";
+        terminalStatus.color = JEICinematicUI.Accent;
+        terminalStatus.text = "RECOVERY PROTOCOL";
         titleText.text = "MISSION ACCEPTED";
         bodyText.text = "";
         buttonText.text = "";
@@ -285,9 +300,12 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         walkCamera.nearClipPlane = Mathf.Min(savedNearClip, .09f);
-        const float nearScreenFov = 51.5f;
-        float fov = Mathf.Clamp(nearScreenFov * .68f / Vector3.Distance(terminalCameraPosition,
-            ArchiveTerminalTarget.TransformPoint(new Vector3(0f, .42f, TerminalFront))), 34f, nearScreenFov);
+        // Frame the actual display even if the camera needs a more distant clear position.
+        var panel = archiveRaycaster.transform;
+        float distance = Vector3.Distance(terminalCameraPosition, panel.position);
+        float height = Mathf.Max(TerminalSize.y * panel.lossyScale.y,
+            TerminalSize.x * panel.lossyScale.x / walkCamera.aspect);
+        float fov = 2f * Mathf.Atan(height / (2f * .78f * distance)) * Mathf.Rad2Deg;
         if (usingWaypoint) yield return MoveCamera(terminalWaypoint, terminalCameraRotation, .36f);
         yield return MoveCamera(terminalCameraPosition, terminalCameraRotation, usingWaypoint ? .85f : 1.21f, fov);
         ArchiveTerminalVisible = true;
@@ -508,8 +526,11 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         fade.color = new Color(0, 0, 0, to);
     }
 
-    void ShowPage(string status, string heading, string text, string action, Action callback)
+    void ShowPage(int page, string status, string heading, string text, string action, Action callback)
     {
+        briefingArt.SetPage(page);
+        pageNumber.text = page == 1 ? "01   /   02" : "02   /   02";
+        terminalStatus.color = page == 1 ? JEICinematicUI.Accent : new Color32(255, 158, 136, 255);
         terminalStatus.text = status;
         titleText.text = heading;
         bodyText.text = text;
@@ -687,6 +708,10 @@ public sealed class JEIOpeningDirector : MonoBehaviour
     void BuildTerminalUI(Transform screen, float scale)
     {
         var rect = BuildTerminalScreen(screen, scale);
+        briefingArt = TerminalRect(rect, "Archive corridor", Vector2.zero, TerminalSize)
+            .gameObject.AddComponent<JEIBriefingArt>();
+        briefingArt.raycastTarget = false;
+        briefingArt.transform.SetAsFirstSibling();
         terminal = rect.GetComponent<Canvas>();
         rect.gameObject.AddComponent<GraphicRaycaster>();
         var background = rect.GetComponent<Image>();
@@ -695,13 +720,16 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         revealButton.targetGraphic = background;
         revealButton.transition = Selectable.Transition.None;
         revealButton.onClick.AddListener(RevealText);
-        terminalStatus = TerminalText(rect, "", new Vector2(54, -111), new Vector2(852, 33), 23, JEICinematicUI.Accent);
-        terminalStatus.characterSpacing = 3f;
-        titleText = TerminalText(rect, "", new Vector2(54, -150), new Vector2(852, 74), 56, JEICinematicUI.Text);
-        bodyText = TerminalText(rect, "", new Vector2(54, -244), new Vector2(852, 205), 29, JEICinematicUI.Secondary);
-        bodyText.lineSpacing = 10f;
+        terminalStatus = TerminalText(rect, "", new Vector2(74, -115), new Vector2(470, 30), 19, JEICinematicUI.Accent);
+        terminalStatus.characterSpacing = 9f;
+        titleText = TerminalText(rect, "", new Vector2(52, -151), new Vector2(546, 71), 49, JEICinematicUI.Text);
+        titleText.characterSpacing = -1.6f;
+        bodyText = TerminalText(rect, "", new Vector2(55, -234), new Vector2(535, 204), 24, new Color32(209, 218, 223, 255));
+        bodyText.lineSpacing = 8f;
+        pageNumber = TerminalText(rect, "", new Vector2(55, -477), new Vector2(125, 34), 20, JEICinematicUI.Secondary);
+        pageNumber.characterSpacing = 4f;
 
-        var buttonRect = TerminalRect(rect, "Terminal action", new Vector2(574, -458), new Vector2(332, 53));
+        var buttonRect = TerminalRect(rect, "Terminal action", new Vector2(574, -456), new Vector2(332, 64));
         var hitArea = buttonRect.gameObject.AddComponent<Image>();
         hitArea.color = Color.clear;
         hitArea.canvasRenderer.cullTransparentMesh = false;
@@ -735,8 +763,8 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         background.color = JEICinematicUI.Background;
         background.raycastTarget = false;
 
-        var brand = TerminalText(rect, "JEI / ARCHIVE", new Vector2(54, -35), new Vector2(420, 38), 29, JEICinematicUI.Text);
-        brand.characterSpacing = 4f;
+        var brand = TerminalText(rect, "JEI / ARCHIVE", new Vector2(105, -35), new Vector2(420, 38), 26, JEICinematicUI.Text);
+        brand.characterSpacing = 7f;
         var protocol = TerminalText(rect, "RECOVERY PROTOCOL", new Vector2(486, -40), new Vector2(420, 32), 21, JEICinematicUI.Secondary);
         protocol.alignment = TextAlignmentOptions.TopRight;
         protocol.characterSpacing = 3f;
@@ -783,17 +811,29 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         var screenCanvas = screen.GetComponent<Canvas>();
         screenCanvas.worldCamera = walkCamera;
         archiveRaycaster = screen.gameObject.AddComponent<GraphicRaycaster>();
-        archiveHeading = TerminalText(screen, "", new Vector2(54, -119),
-            new Vector2(852, 74), 54, JEICinematicUI.Text);
-        archiveCount = TerminalText(screen, "", new Vector2(54, -195),
-            new Vector2(490, 78), 63, JEICinematicUI.Accent);
-        archivePercent = TerminalText(screen, "", new Vector2(645, -208),
-            new Vector2(261, 63), 42, JEICinematicUI.Accent);
+        var art = TerminalRect(screen, "Archive light table", Vector2.zero, TerminalSize)
+            .gameObject.AddComponent<JEIBriefingArt>();
+        art.transform.SetAsFirstSibling();
+        art.raycastTarget = false;
+        art.SetPage(JEIBriefingArt.Restoration);
+        BuildArchiveCover(screen);
+
+        // Keep the location on the screen, clear of the bezel and the moving camera.
+        var room = TerminalText(screen, "ARCHIVE ROOM   /   06", new Vector2(54, -115),
+            new Vector2(460, 30), 18, JEICinematicUI.Accent);
+        room.characterSpacing = 9f;
+        archiveHeading = TerminalText(screen, "", new Vector2(52, -152),
+            new Vector2(525, 64), 47, JEICinematicUI.Text);
+        archiveHeading.characterSpacing = -1.6f;
+        archiveBody = TerminalText(screen, "", new Vector2(55, -229),
+            new Vector2(520, 82), 24, new Color32(209,218,223,255));
+        archiveBody.lineSpacing = 9f;
+        archiveCount = TerminalText(screen, "", new Vector2(53, -324),
+            new Vector2(390, 72), 52, JEICinematicUI.Text);
+        archivePercent = TerminalText(screen, "", new Vector2(407, -343),
+            new Vector2(139, 52), 32, JEICinematicUI.Accent);
         archivePercent.alignment = TextAlignmentOptions.TopRight;
-        archiveBody = TerminalText(screen, "", new Vector2(54, -326),
-            new Vector2(852, 108), 29, JEICinematicUI.Secondary);
-        archiveBody.lineSpacing = 8f;
-        archiveTrack = TerminalRect(screen, "Archive progress track", new Vector2(54, -280), new Vector2(852, 4));
+        archiveTrack = TerminalRect(screen, "Archive progress track", new Vector2(54, -401), new Vector2(492, 5));
         var trackGraphic = archiveTrack.gameObject.AddComponent<Image>();
         trackGraphic.color = JEICinematicUI.Divider;
         trackGraphic.raycastTarget = false;
@@ -808,9 +848,9 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         stageChecks = new GameObject[RestorationStages.Length];
         for (int i = 0; i < RestorationStages.Length; i++)
         {
-            float y = -252f - i * 47f;
+            float y = -217f - i * 34f;
             stageLabels[i] = TerminalText(screen, RestorationStages[i], new Vector2(92, y),
-                new Vector2(815, 40), 29, JEICinematicUI.Secondary);
+                new Vector2(380, 34), 24, JEICinematicUI.Secondary);
             var check = TerminalRect(screen, "Verified stage", new Vector2(58, y + 1f), new Vector2(24, 29));
             AddCheckStroke(check, new Vector2(1f, -13f), new Vector2(8f, -20f));
             AddCheckStroke(check, new Vector2(8f, -20f), new Vector2(23f, -5f));
@@ -820,21 +860,57 @@ public sealed class JEIOpeningDirector : MonoBehaviour
             TextAlignmentOptions.MidlineLeft, CloseArchiveTerminal);
         archiveRestore = ArchiveButton(screen, "RESTORE ARCHIVE →", new Vector2(550, -459),
             new Vector2(356, 52), TextAlignmentOptions.MidlineRight, StartRestoration);
-        Box(root, "Archive room nameplate", new Vector3(0f, .684f, 0f),
-            new Vector3(.73f, .105f, .055f), monitorHousing, false);
-        var sign = new GameObject("ARCHIVE ROOM", typeof(TextMeshPro)).GetComponent<TextMeshPro>();
-        sign.transform.SetParent(root, false);
-        sign.transform.localPosition = new Vector3(0f, .684f, -.030f);
-        sign.font = JEICinematicUI.Font;
-        sign.text = "ARCHIVE ROOM";
-        sign.fontSize = .58f;
-        sign.textWrappingMode = TextWrappingModes.NoWrap;
-        sign.color = JEICinematicUI.Secondary;
-        sign.alignment = TextAlignmentOptions.Center;
-        sign.rectTransform.sizeDelta = new Vector2(.70f, .095f);
         ArchiveTerminalTarget = root;
         HideArchiveControls();
         ShowArchiveStatus("AWAITING RECORDS");
+    }
+
+    void BuildArchiveCover(RectTransform screen)
+    {
+        RectTransform Sheet(float x, float y, float tilt, Color tint)
+        {
+            var print = TerminalRect(screen, "Archive print", Vector2.zero, new Vector2(244, 211));
+            print.pivot = Vector2.one * .5f;
+            print.anchoredPosition = new Vector2(x, -y);
+            print.localRotation = Quaternion.Euler(0, 0, tilt);
+            var paper = print.gameObject.AddComponent<Image>();
+            paper.color = tint;
+            paper.raycastTarget = false;
+            return print;
+        }
+        Sheet(754, 271, -9, new Color32(0,0,0,105));
+        Sheet(750, 262, -9, new Color32(116,143,152,255));
+        Sheet(741, 261, 11, new Color32(205,176,130,255));
+        Sheet(750, 272, 3, new Color32(0,0,0,88));
+        var cover = Sheet(744, 265, 3, new Color32(241,236,221,255));
+        var frame = TerminalRect(cover, "Photograph", new Vector2(11,-11), new Vector2(222,159));
+        var mat = frame.gameObject.AddComponent<Image>();
+        mat.color = new Color32(26,39,50,255);
+        mat.raycastTarget = false;
+        archivePhoto = TerminalRect(frame, "Institute aerial view", Vector2.zero, frame.sizeDelta)
+            .gameObject.AddComponent<RawImage>();
+        archivePhoto.texture = Resources.Load<Texture2D>("Art/ArchiveThumbnails/Exterior/aerial_view");
+        archivePhoto.raycastTarget = false;
+        if (archivePhoto.texture)
+        {
+            var photo = archivePhoto.texture;
+            var fitted = new Vector2(photo.width,photo.height) * Mathf.Min(222f/photo.width,159f/photo.height);
+            archivePhoto.rectTransform.sizeDelta = fitted;
+            archivePhoto.rectTransform.anchoredPosition = (frame.sizeDelta - fitted) * new Vector2(.5f,-.5f);
+        }
+        archiveCaption = TerminalText(cover, "", new Vector2(14,-180), new Vector2(219,27), 15, JEICinematicUI.Background);
+        archiveCaption.characterSpacing = 6f;
+
+        archiveLock = TerminalRect(frame, "Locked", new Vector2(86,-50), new Vector2(50,60));
+        void Stroke(int x, int y, int w, int h)
+        {
+            var line = TerminalRect(archiveLock, "Lock", new Vector2(x,-y), new Vector2(w,h)).gameObject.AddComponent<Image>();
+            line.color = JEICinematicUI.Accent;
+            line.raycastTarget = false;
+        }
+        Stroke(10,0,30,4); Stroke(10,4,4,16); Stroke(36,4,4,16);
+        Stroke(0,20,50,4); Stroke(0,24,4,32); Stroke(46,24,4,32); Stroke(0,56,50,4);
+        Stroke(22,34,6,12);
     }
 
     static void AddCheckStroke(RectTransform parent, Vector2 from, Vector2 to)
@@ -860,7 +936,7 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = label;
         var tint = button.colors;
-        tint.normalColor = JEICinematicUI.Accent;
+        tint.normalColor = alignment == TextAlignmentOptions.MidlineLeft ? JEICinematicUI.Secondary : JEICinematicUI.Accent;
         tint.highlightedColor = tint.selectedColor = JEICinematicUI.Text;
         tint.pressedColor = JEICinematicUI.Secondary;
         tint.fadeDuration = .15f;
@@ -879,24 +955,29 @@ public sealed class JEIOpeningDirector : MonoBehaviour
         }
         bool ready = acceptRestoration != null;
         string description = ready
-            ? "The archive is ready to be restored.\nAll photographic records have been verified."
-            : $"Missing photographs: {Mathf.Max(0, total - collected)}\nRecover the remaining records before restoring the archive.";
+            ? "All photographs have been verified.\nRestore the archive to bring back the light."
+            : $"Missing photographs: {Mathf.Max(0, total - collected)}\nFind the remaining records to restore power.";
         ShowArchiveStatus(ready ? "All records recovered." : "Archive Incomplete", description,
             total > 0 ? collected / (float)total : 0f);
         archiveCount.gameObject.SetActive(true);
-        archiveCount.text = $"{collected} / {total}";
+        archiveCount.text = $"{collected} <size=68%><color=#B6BEC5>/ {total}</color></size>";
     }
 
     void ShowArchiveStatus(string heading, string body = "", float amount = -1f, bool showStages = false)
     {
+        bool unlocked = ended || acceptRestoration != null;
+        archivePhoto.enabled = unlocked && archivePhoto.texture != null;
+        archiveLock.gameObject.SetActive(!unlocked);
+        archiveCaption.text = !unlocked ? "ARCHIVE LOCKED" :
+            archivePhoto.enabled ? "JEI   /   AERIAL VIEW" : "JEI   /   ARCHIVE";
         archiveHeading.text = heading;
-        archiveHeading.rectTransform.anchoredPosition = new Vector2(54, body.Length == 0 && !showStages ? -180 : -119);
+        bool idle = amount < 0f && !showStages;
+        archiveHeading.fontSize = idle || showStages || ended ? 42 : 47;
+        archiveHeading.rectTransform.anchoredPosition = new Vector2(52, idle ? -227 : -152);
         archiveBody.text = body;
         archiveCount.gameObject.SetActive(false);
         archivePercent.gameObject.SetActive(amount >= 0f || showStages);
-        archivePercent.rectTransform.anchoredPosition = new Vector2(645, showStages ? -124 : -208);
         archiveTrack.gameObject.SetActive(amount >= 0f || showStages);
-        archiveTrack.anchoredPosition = new Vector2(54, showStages ? -214 : -280);
         for (int i = 0; i < stageLabels.Length; i++)
         {
             stageLabels[i].gameObject.SetActive(showStages);

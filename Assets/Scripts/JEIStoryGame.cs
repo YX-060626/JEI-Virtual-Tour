@@ -21,6 +21,7 @@ public sealed class JEIStoryGame : MonoBehaviour
     JEIStructureView view;
     JEITourHUD menu;
     JEIOpeningDirector opening;
+    JEIDeanDirector dean;
     JEIStoryMap map;
     JEIArchiveUI archiveUI;
     JEIStoryDialog dialog;
@@ -28,13 +29,14 @@ public sealed class JEIStoryGame : MonoBehaviour
     Transform[] stacks;
     bool terminalOpen, endingScreen, started;
     int closeFrame = -1;
-    string prompt;
+    internal string InteractionPrompt { get; private set; }
     string notice;
     float noticeUntil;
-    GUIStyle promptStyle;
+    GUIStyle noticeStyle;
     readonly RaycastHit[] interactionHits = new RaycastHit[12];
 
-    public bool BlocksGameplay => started && ((opening && opening.BlocksGameplay) || (archiveUI && archiveUI.IsOpen) || (map && map.IsOpen) || terminalOpen || endingScreen || closeFrame == Time.frameCount);
+    public bool BlocksGameplay => started && ((dean && dean.Capturing) || (opening && opening.BlocksGameplay) || (archiveUI && archiveUI.IsOpen) || (map && map.IsOpen) || terminalOpen || endingScreen || closeFrame == Time.frameCount);
+    internal bool EndingVisible => endingScreen;
     public bool ConsumesMenuInput => BlocksGameplay;
     public JEIArchiveProgress Progress => progress;
 
@@ -63,6 +65,8 @@ public sealed class JEIStoryGame : MonoBehaviour
         opening.Initialize(view, OpeningFinished);
         opening.SetInputAvailability(() => !BlocksGameplay && !menu.IsMenuOpen && view.IsWalking);
         RefreshProgress();
+        dean = gameObject.AddComponent<JEIDeanDirector>();
+        dean.Initialize(view, this, opening, menu);
         opening.BeginOpening();
     }
 
@@ -75,7 +79,7 @@ public sealed class JEIStoryGame : MonoBehaviour
 
     void Update()
     {
-        if (!started || !opening || menu.IsMenuOpen)
+        if (!started || !opening || menu.IsMenuOpen || (dean && dean.Capturing))
         {
             if (map) map.ShowHUD(false);
             return;
@@ -122,10 +126,15 @@ public sealed class JEIStoryGame : MonoBehaviour
         }
         int target = FindStack();
         bool terminal = FindTerminal();
-        prompt = terminal ? "G — Access Archive Terminal" : target < 0 ? null :
+        InteractionPrompt = terminal ? "G — Access Archive Terminal" : target < 0 ? null :
             !progress.IsAvailable(target) ? "Archive Not Yet Available" :
             progress.IsComplete(target) ? "G — View Archive" : "G — Collect Archive";
-        if (keyboard.gKey.wasPressedThisFrame) Interact(target, terminal);
+        if (InteractionPrompt == null && dean.CanTalk)
+        {
+            InteractionPrompt = "G — Talk to Dean Gao";
+            if (keyboard.gKey.wasPressedThisFrame) dean.Talk();
+        }
+        else if (keyboard.gKey.wasPressedThisFrame) Interact(target, terminal);
     }
 
     void Interact(int target, bool terminal)
@@ -174,7 +183,7 @@ public sealed class JEIStoryGame : MonoBehaviour
     bool FindTerminal()
     {
         var terminal = opening.ArchiveTerminalTarget;
-        if (!terminal) return false;
+        if (!terminal || dean.UnfinishedEscape != 0) return false;
         var tour = view.walkPlayer.GetComponent<JEITourController>();
         Vector3 eye = tour.transform.TransformPoint(Vector3.up * 1.65f);
         if (terminal.InverseTransformPoint(eye).z >= -.16f) return false;
@@ -238,13 +247,12 @@ public sealed class JEIStoryGame : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         map.ShowHUD(false);
-        prompt = null;
+        InteractionPrompt = null;
     }
 
     void OnPhotographRecovered(int group)
     {
         bool completed = progress.IsComplete(group);
-        JEIAudio.Play(completed ? JEISound.ArchiveComplete : JEISound.Confirm);
         Notice((completed ? "Archive Set Complete" : "Archive Collected") +
             $"\nPhotographs Recovered: {progress.Collected} / {progress.Total}");
     }
@@ -278,7 +286,7 @@ public sealed class JEIStoryGame : MonoBehaviour
             ready ? StartRestoration : null, ShowEnding);
         if (!terminalOpen) return;
         map.ShowHUD(false);
-        prompt = null;
+        InteractionPrompt = null;
     }
 
     void CloseTerminal()
@@ -308,24 +316,21 @@ public sealed class JEIStoryGame : MonoBehaviour
 
     void OnGUI()
     {
-        if (!started || menu.IsMenuOpen || BlocksGameplay || !view.IsWalking ||
+        if (Event.current.type != EventType.Repaint || Time.unscaledTime >= noticeUntil ||
+            !started || menu.IsMenuOpen || BlocksGameplay || !view.IsWalking ||
             progress.CurrentChapter == JEIArchiveProgress.Chapter.Opening) return;
         float scale = Screen.height / JEICinematicUI.ReferenceResolution.y;
         Matrix4x4 oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
         float width = Screen.width / scale;
-        promptStyle ??= new GUIStyle(GUI.skin.label)
+        noticeStyle ??= new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
             fontSize = 24,
             fontStyle = FontStyle.Bold,
             normal = { textColor = JEICinematicUI.Text }
         };
-        if (Event.current.type == EventType.Repaint)
-        {
-            if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect((width - 600) / 2, 684, 600, 48), prompt, promptStyle);
-            if (Time.unscaledTime < noticeUntil) GUI.Label(new Rect((width - 600) / 2, 72, 600, 108), notice, promptStyle);
-        }
+        GUI.Label(new Rect((width - 600) / 2, 72, 600, 108), notice, noticeStyle);
         GUI.matrix = oldMatrix;
     }
 }

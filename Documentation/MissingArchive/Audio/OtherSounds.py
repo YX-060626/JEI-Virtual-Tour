@@ -74,7 +74,19 @@ class Cue:
         self.layer(at+.0023, .002, .018, .66*gain, body*.57, body*1.5)
 
 
+def photo_slide():
+    """A print sliding across another print, followed by a soft edge settling."""
+    cue = Cue(.162, 417)
+    cue.layer(.001, .025, .022, .15, 940, 2200)
+    cue.layer(.007, .039, .019, .48, 365, 1200)
+    cue.layer(.016, .040, .021, .71, 170, 495)
+    cue.layer(.064, .006, .014, .44, 110, 330)
+    cue.layer(.071, .005, .009, .10, 700, 1590)
+    save("SFX/Archive/PageTurn", cue.frames, .115)
+
+
 def actions():
+    photo_slide()
     for name, gain, body, duration, peak in [
         ("UI/UIHover", 0, 575, .080, .21),
         ("UI/UIClick", .44, 420, .112, .39),

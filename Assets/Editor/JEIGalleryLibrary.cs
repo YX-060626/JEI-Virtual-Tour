@@ -5,7 +5,7 @@ using Object = UnityEngine.Object;
 
 public static partial class JEIStructureBlockout
 {
-    const string GalleryLibraryName = "06_Library__Collections_and_Reading";
+    const string GalleryLibraryName = JEIStructureView.GalleryLibrary;
     const string GalleryExhibitName = "Campus projects and journals exhibit";
     const string GalleryNookName = "Atrium-facing relaxed reading seats";
     const string GalleryWindowBenchName = "Southeast window reading bench";
@@ -22,6 +22,7 @@ public static partial class JEIStructureBlockout
             library.Find(GallerySouthShelvingName + "/" + GallerySouthShelfExtensionName) && !library.Find(GalleryExhibitName))
         {
             bool aligned = AlignGallerySouthReading(library);
+            aligned |= JEIStructureView.FitCollectionLabel(library);
             if (aligned) EditorSceneManager.MarkSceneDirty(gallery.gameObject.scene);
             return RemoveGalleryBenchParts(existingFitout) || aligned;
         }
@@ -39,6 +40,7 @@ public static partial class JEIStructureBlockout
         };
         if (library)
         {
+            JEIStructureView.FitCollectionLabel(library);
             if (!library.Find(GallerySouthShelvingName))
                 UpdateGallerySouthReading(library, oak, dark, green, cream, covers);
             else
@@ -63,7 +65,7 @@ public static partial class JEIStructureBlockout
             AddGalleryWindowBench(library, oak, dark, green, cream);
             D(library, "Collection wall sign", new Vector3(-16f, 2.41f, 3.32f),
                 new Vector3(2.60f, .33f, .035f), dark);
-            Label(library, "LIBRARY COLLECTION", new Vector3(-16f, 2.41f, 3.35f), .068f,
+            Label(library, "LIBRARY COLLECTION", new Vector3(-16f, 2.41f, 3.35f), JEIStructureView.CollectionLetterSize,
                 new Color(.97f, .91f, .78f), 180f);
         }
         catch

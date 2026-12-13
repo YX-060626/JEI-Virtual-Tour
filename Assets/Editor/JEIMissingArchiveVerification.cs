@@ -177,6 +177,7 @@ public static partial class JEIStructureBlockout
             if (StoryButton(ContinueTerminalLabel))
             {
                 RequireVisibleStoryText("The archive is missing.");
+                RequireVisibleStoryText("Floor 6");
                 StoryShot("05_Terminal_System_Error");
                 yield return StoryDelay(.30);
                 ClickStoryButton(ContinueTerminalLabel, checkHit: true);
@@ -184,7 +185,9 @@ public static partial class JEIStructureBlockout
             yield return () => StoryButton(AcceptTerminalLabel);
             ClickStoryButton(AcceptTerminalLabel, checkHit: true);
             yield return StoryDelay(.28);
-            RequireVisibleStoryText("A flashlight has been prepared for you.");
+            RequireVisibleStoryText("Avoid Dean Gao.");
+            RequireVisibleStoryText("checkpoint");
+            RequireVisibleStoryText("Floors 4 and 5");
             StoryShot("06_Accept_Mission");
             RequireAfterHours(StoryButton(AcceptTerminalLabel), "Revealing the terminal text must leave the action available.");
             yield return StoryDelay(.30);
@@ -322,8 +325,11 @@ public static partial class JEIStructureBlockout
                 {
                     int count = story.Progress.Collected;
                     int turns = CueCount(JEISound.PageTurn);
+                    int previousAcknowledgements = CueCount(JEISound.Confirm);
                     PressTourKey(keyboard, Key.RightArrow, story);
                     RequireAfterHours(story.Progress.Collected == count + 1, "Each new photograph must count exactly once.");
+                    RequireAfterHours(CueCount(JEISound.Confirm) == previousAcknowledgements,
+                        "Photo navigation must not layer an acknowledgement beep on the paper sound.");
                     RequireAfterHours(CueCount(JEISound.PageTurn) == turns + 1, "A successful photo change must play one paper turn.");
                     if (group == 5 && story.Progress.Count(group) == 3)
                     {

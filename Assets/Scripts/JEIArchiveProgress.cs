@@ -81,6 +81,16 @@ public sealed class JEIArchiveProgress
         return true;
     }
 
+    // The penalty affects only unfinished work in the room where the player was caught.
+    internal void ResetPartialSet(int group)
+    {
+        int removed = Count(group);
+        if (removed == 0 || IsComplete(group)) return;
+        Array.Clear(viewed[group], 0, viewed[group].Length);
+        Collected -= removed;
+        Changed?.Invoke();
+    }
+
     public bool BeginRestore()
     {
         if (CurrentChapter != Chapter.ReturnArchives || Collected != Total) return false;

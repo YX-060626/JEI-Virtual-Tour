@@ -1,0 +1,355 @@
+using System;
+using System.Collections;
+using UnityEngine.AI;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using Object = UnityEngine.Object;
+
+public static class CheckDean {
+    const string Key="JEI.TestDean";
+    const BindingFlags Flags=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
+    static object Invoke(object obj,string method, params object[] values)=>obj.GetType().GetMethod(method,Flags).Invoke(obj,values);
+    static void Check(bool b,string msg){ if (!b) throw new Exception(msg); }
+    public static void Run() {
+        EditorSceneManager.OpenScene("Assets/Scenes/JEI_Floor_Structure.unity");
+        SessionState.SetBool(Key,true);
+        EditorApplication.EnterPlaymode();
+    }
+    [InitializeOnLoadMethod] static void Init(){EditorApplication.update+=Poll;}
+    static void Poll(){
+        if(!SessionState.GetBool(Key,false) || !EditorApplication.isPlaying || Time.frameCount<12)return;
+        SessionState.SetBool(Key,false);
+        var menu=Object.FindFirstObjectByType<JEITourHUD>();
+        Application.logMessageReceived+=(s,st,l)=>{ if (l==LogType.Exception || l==LogType.Error) {Debug.Log("DEAN_ERROR "+s+" "+st); EditorApplication.Exit(1);} };
+        menu.StartCoroutine(Tests(menu));
+    }
+    static object Field(object o,string f)=>o.GetType().GetField(f,Flags).GetValue(o);
+    static IEnumerator Tests(JEITourHUD menu) {
+        var e=RunTests(menu);
+        while(true){
+            try{ if(!e.MoveNext())break; }
+            catch(Exception ex){Debug.Log("DEAN_FAIL "+ex);EditorApplication.Exit(1);yield break;}
+            yield return e.Current;
+        }
+        Debug.Log("DEAN_PASS");
+        EditorApplication.Exit(0);
+    }
+    static IEnumerator RunTests(JEITourHUD menu) {
+        Debug.Log("DEAN_START");
+        menu.BeginTour();
+        var v=menu.GetComponent<JEIStructureView>();
+        var p=v.walkPlayer.GetComponent<JEITourController>();
+        var c=p.GetComponent<CharacterController>();
+        var intro=menu.GetComponent<JEIOpeningDirector>();
+        var d=menu.GetComponent<JEIDeanDirector>();
+        var story=menu.GetComponent<JEIStoryGame>();
+        var ui=menu.GetComponent<JEIArchiveUI>();
+        var g=story.Progress;
+        var a=Object.FindFirstObjectByType<NavMeshAgent>(FindObjectsInactive.Include);
+        var s=Resources.Load<JEIDeanSettings>("Dean/Encounters");
+        var en=(JEIEndurance)Field(d,"energy");
+        var lift=Object.FindFirstObjectByType<JEILiftController>();
+        void Report(string label){
+            Debug.Log($"DEAN_{label} {d.Floor} {d.Current} P={p.transform.position} A={a.transform.position} D={Vector3.Distance(a.transform.position,p.transform.position)} active={a.enabled} grounded={c.isGrounded} G={g.Collected}");
+        }
+        void Place(int floor,float x,float z){
+            c.enabled=false;
+            p.transform.position=v.floors[floor-1].TransformPoint(x,.09f,z);
+            c.enabled=true;
+            Physics.SyncTransforms();
+            for(int i=0;i<8;i++)c.Move(Vector3.down*.03f);
+            p.FaceWorldPosition(p.EyePosition+Vector3.forward);
+        }
+        void Group(int group){for(int j=0;j<g.GroupSize(group);j++)g.MarkViewed(group,j);}
+        void Route(int n){
+            Vector3 P(float x,float z)=>v.floors[n-1].TransformPoint(x,0,z);
+            var start=n==4?P(11.4f,-10.25f):n==5?P(-9.4f,9.5f):P(1,4.6f);
+            foreach(var exit in new[]{P(10.9f,4.5f),P(-15,-2.4f),P(15,-2.4f)}){
+                var path=new NavMeshPath();
+                bool ok=NavMesh.CalculatePath(start,exit,-1,path);
+                Check(ok&&path.status==NavMeshPathStatus.PathComplete,"bad route");
+                float dist=0;var corners=path.corners;
+                for(int j=1;j<corners.Length;j++)dist+=Vector3.Distance(corners[j-1],corners[j]);
+                Debug.Log("DEAN_PATH "+n+" "+exit+" "+ok+" "+path.status+" "+dist+" "+string.Join(" ",corners.Select(t=>t.ToString())));
+            }
+        }
+
+        void Shot(string name){
+            if (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var cam=p.view.GetComponent<Camera>();
+            var tex=RenderTexture.GetTemporary(1600,900,24);
+            var orig=RenderTexture.active;
+            var prev=cam.targetTexture;
+            cam.targetTexture=tex;
+            var canvases=Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(x=>x.renderMode==RenderMode.ScreenSpaceOverlay && x.isRootCanvas).ToList();
+            foreach(var canvas in canvases){canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=cam;canvas.planeDistance=cam.nearClipPlane+.015f;}
+            Canvas.ForceUpdateCanvases();
+            cam.Render();
+            RenderTexture.active=tex;
+            var pixels=new Texture2D(tex.width,tex.height,TextureFormat.RGB24,false);
+            pixels.ReadPixels(new Rect(0,0,tex.width,tex.height),0,0); pixels.Apply();
+            File.WriteAllBytes(name+".png",pixels.EncodeToPNG());
+            cam.targetTexture=prev;
+            RenderTexture.active=orig;
+            RenderTexture.ReleaseTemporary(tex);
+            Object.Destroy(pixels);
+            foreach(var canvas in canvases){canvas.worldCamera=null;canvas.renderMode=RenderMode.ScreenSpaceOverlay;}
+        }
+        void Walk(float x,float z){
+            Vector2 goal=new Vector2(x,z);
+            for(int i=0;i<650;i++){
+                Vector2 left=goal-new Vector2(p.transform.position.x,p.transform.position.z);
+                if(left.magnitude<.045f)return;
+                var u=Vector2.ClampMagnitude(left,.045f);
+                c.Move(new Vector3(u.x,-.035f,u.y));
+            }
+            throw new Exception("blocked toward "+goal+" at "+p.transform.position);
+        }
+        void SetActor(float x,float z,float yaw){
+            a.ResetPath();
+            Check(a.Warp(new Vector3(x,v.floors[d.Floor-1].position.y,z)),"warp");
+            a.transform.rotation=Quaternion.Euler(0,yaw,0);
+        }
+        yield return new WaitForSecondsRealtime(4.95f);
+        Invoke(intro,"RevealText");Invoke(intro,"TerminalButtonPressed");
+        Invoke(intro,"RevealText");Invoke(intro,"TerminalButtonPressed");
+        yield return new WaitForSecondsRealtime(3.95f);
+        Report("OPEN");
+        Check(g.Total==29&&d.Floor==1,"opening");
+        en.Reset();
+        for(int i=0;i<80;i++)en.Tick(true,.1f);
+        Invoke(Field(d,"hud"),"Tick",en,"","");
+        Check(en.Winded,"exhaustion");p.SetThirdPerson(true);Check(en.Winded,"view");p.SetThirdPerson(false);
+        Shot("Tired");
+        en.Tick(false,1.5f);Check(en.Value<.01,"delay");en.Tick(false,2.51f);Check(!en.Winded,"unlock");
+        en.Reset();
+        Group(0);Group(1);
+        var beam=(Light)Field(intro,"beam");
+        beam.enabled=false;
+        for(int n=2;n<4;n++){
+            Place(n,10,4.6f);
+            yield return new WaitForSeconds(.48f);
+            Report("PATROL");Route(n);
+            Check(a.isOnNavMesh&&d.Floor==n,"No patrol");
+            if(n==2){
+                var sample=new JEIArchiveProgress(new[]{5,5,3,3,5,8});
+                sample.Begin();
+                for(int i=0;i<5;i++)sample.MarkViewed(0,i);
+                sample.MarkViewed(2,0);
+                Invoke(sample,"ResetPartialSet",2);
+                Check(sample.IsComplete(0)&&sample.Collected==5&&!sample.IsViewed(2,0),"partial progress");
+                var ear=Field(d,"senses");
+                p.FaceWorldPosition(p.EyePosition+Vector3.right);
+                p.MoveCharacter(Vector2.up,false,.03f);
+                Check((bool)Invoke(ear,"Heard",s.second,2.85f,1f),"walking hearing");
+                Check(!(bool)Invoke(ear,"Heard",s.second,3.15f,1f),"walking range");
+                typeof(JEITourController).GetProperty("IsRunning").SetValue(p,true);
+                p.MoveCharacter(Vector2.up,false,.03f);
+                Check((bool)Invoke(ear,"Heard",s.second,5.9f,1f),"running hearing");
+                Check(!(bool)Invoke(ear,"Heard",s.second,6.1f,1f),"running range");
+                typeof(JEITourController).GetProperty("IsRunning").SetValue(p,false);
+                Debug.Log("DEAN_FOOTSTEPS OK");
+                Place(n,7,4.6f);
+                SetActor(-4,4.6f,-90);
+                p.FaceWorldPosition(a.transform.position+Vector3.up*1.5f);
+                beam.enabled=true;
+                yield return new WaitForSeconds(.28f);
+                Report("BEAM");
+                Check(d.Current==JEIDeanDirector.State.Alert,"flashlight alert");
+                beam.enabled=false;
+                yield return new WaitForSeconds(.25f);
+                Report("INVESTIGATE");
+                Check(d.Current==JEIDeanDirector.State.Investigate,"investigate");
+            }
+            if(n==3){
+                var senses=Field(d,"senses");
+                Place(n,4,4.6f);
+                SetActor(4,-4.6f,0);
+                Check(!(bool)Invoke(senses,"Clear",a.transform.position+Vector3.up*1.56f,p.EyePosition),"wall vision");
+                SetActor(0,4.6f,-90);
+                for(int i=0;i<80;i++)en.Tick(true,.1f);
+                yield return new WaitForSeconds(.2f);
+                Report("HEARD");
+                Check(d.Current==JEIDeanDirector.State.Investigate,"breathing");
+                en.Reset();
+            }
+            Place(n,4,4.6f);
+            SetActor(-1,4.6f,90);
+            p.FaceWorldPosition(a.transform.position+Vector3.up*1.4f);
+            yield return new WaitForSeconds(.34f);
+            Report("CONFIRMING");
+            Debug.Log("DEAN_RENDER "+string.Join(" ",a.GetComponentsInChildren<Renderer>().Where(r=>r.name=="Eye").SelectMany(r=>r.sharedMaterials).Select(m=>m.name)));
+            Check(a.GetComponentsInChildren<Renderer>().Where(r=>r.name=="Eye").All(r=>r.sharedMaterials.Any(m=>m.name.StartsWith("Ember")&&m.IsKeywordEnabled("_EMISSION"))),"red eyes");
+            yield return new WaitForSeconds(.73f);
+            Report("SIGHT");
+            Check(d.Current==JEIDeanDirector.State.Chase,"detection");
+            Shot("Chase"+n);
+            var audio=Field(d,"sound");
+            Check(((AudioSource[])Field(audio,"music"))[2].volume>0 && ((AudioSource)Field(audio,"pulse")).volume>0,"chase mix");
+            Check(((AudioSource)Field(audio,"voice")).spatialBlend==1,"voice");
+            Debug.Log("DEAN_SOUND "+((AudioSource[])Field(audio,"music"))[2].isPlaying);
+            if(n==2){
+                // A thin opaque obstruction between the two characters must prevent a close capture.
+                var wall=new GameObject("Test barrier").AddComponent<BoxCollider>();
+                wall.size=new Vector3(.07f,2.5f,2);
+                wall.transform.position=new Vector3(3.56f,p.transform.position.y+1.2f,4.6f);
+                Physics.SyncTransforms();SetActor(3.14f,4.6f,90);
+                yield return null; yield return null;
+                Check(!d.Capturing,"catch through wall");
+                Object.Destroy(wall.gameObject);
+            }
+            Place(n,-11,-4.6f);
+            yield return new WaitForSeconds(3.32f);
+            Report("SEARCH");
+            Check(d.Current==JEIDeanDirector.State.Search,"search");
+            if(n==2) {
+                yield return new WaitForSeconds(6.25f);
+                Report("SEARCHDONE");
+                Check(d.Current==JEIDeanDirector.State.Patrol,"return to patrol");
+            }
+            Group(n);
+        }
+        beam.enabled=true;
+        for(int n=4;n<=5;n++){
+            Place(n,n==4?11.4f:-9.4f,n==4?-10.25f:9.5f);
+            p.FaceWorldPosition(((Transform[])Field(story,"stacks"))[n].position);
+            yield return new WaitForSeconds(.4f);
+            Report("BEFORE");Route(n);
+            Check(!a.enabled&&d.Floor==n,"premature spawn");
+            Check(story.TryInteract(),"stack unreachable");
+            Check(ui.IsOpen,"photo UI");
+            for(int j=1;j<g.GroupSize(n);j++)Invoke(ui,"Navigate",1);
+            yield return new WaitForSeconds(.25f);
+            Check(g.IsComplete(n)&&!a.enabled,"photo latch");
+            ui.Close();
+            yield return null; yield return null;yield return null;
+            Report("EVENT");
+            Check(d.Current==JEIDeanDirector.State.Chase,"no event");
+            float dist=Vector3.Distance(a.transform.position,p.transform.position);
+            Check(dist>14.5f&&dist<=20f,"distance");
+            Check(s.Floor(n).chase==a.speed,"speed");
+            p.FaceWorldPosition(a.transform.position+Vector3.up*1.45f);
+            yield return new WaitForSeconds(.63f);
+            Report("TRAVEL");
+            Shot("Event"+n);
+            {
+                var frozen=a.transform.position;
+                menu.ToggleHelp();
+                yield return new WaitForSecondsRealtime(.42f);
+                Check(Vector3.Distance(frozen,a.transform.position)<.2f,"pause");
+                menu.ToggleHelp();
+                yield return null;
+            }
+            if(n==4){
+                Place(4,10,-5);
+                SetActor(9.16f,-5,90);
+                yield return new WaitForSeconds(.72f);
+                Report("CATCH");
+                Check(d.Capturing&&story.BlocksGameplay,"no capture");
+                Shot("Capture");
+                yield return new WaitForSeconds(3.28f);
+                Shot("Penalty");
+                var b=(Button)Field(Field(d,"hud"),"Retry");
+                b.onClick.Invoke();
+                yield return new WaitForSeconds(.3f);
+                Report("RETRY");
+                Check(d.TimesCaught==1 && en.Value==100 && g.Collected==21 && !d.Capturing,"retry");
+                yield return new WaitForSeconds(6.75f);
+                Check(!a.gameObject.activeSelf,"protection");
+                yield return new WaitForSeconds(1.16f);
+                Report("SECOND");
+                Check(d.Current==JEIDeanDirector.State.Chase,"rearm");
+                Walk(13.3f,-6);Walk(13.3f,-2.4f);Walk(16.8f,-2.4f);
+                yield return new WaitForSeconds(.18f);
+                Report("STAIRSTART");
+                Walk(16.8f,2.4f);
+                yield return new WaitForSeconds(.2f);
+                Report("HALFLANDING");
+                Check(d.Floor==4 && d.Current==JEIDeanDirector.State.Chase,"early stair release");
+                Walk(15,2.4f);Walk(15,-2.4f);
+                yield return new WaitForSeconds(.28f);
+                Report("STAIRDONE");
+                Check(d.Floor==5 && !a.enabled,"stairs");
+            }else{
+                Place(5,-8,8);
+                SetActor(-7.2f,8,-90);
+                yield return new WaitForSeconds(4.2f);
+                Check(d.Capturing,"F5 catch");
+                d.Retry();
+                yield return new WaitForSeconds(.21f);
+                Report("RETRY5");
+                Check(d.TimesCaught==2 && g.Collected==29,"retry5");
+                Place(6,-.85f,-9.47f);
+                p.FaceWorldPosition(intro.ArchiveTerminalTarget.position+Vector3.up*.42f);
+                yield return new WaitForSeconds(.45f);
+                Check(!story.TryInteract()&&d.UnfinishedEscape==5,"protected bypass");
+                Place(5,-10,8);
+                yield return new WaitForSeconds(7.75f);
+                Report("REARM5");
+                Check(d.Current==JEIDeanDirector.State.Chase,"retry5 event");
+                // Run with actual CharacterController movement instead of repositioning at the lift.
+                p.FaceWorldPosition(new Vector3(10.9f,p.EyePosition.y,4.52f));
+                typeof(JEITourController).GetProperty("IsRunning").SetValue(p,true);
+                for (int frame=0; frame<800 && p.transform.position.x<10.73f;frame++){
+                    p.MoveCharacter(Vector2.up,false,Mathf.Min(Time.deltaTime,.033f));
+                    yield return null;
+                    Check(!d.Capturing,"intercepted on route");
+                }
+                Report("RUNLIFT");
+                Check(p.transform.position.x>10.65f&&en.Value<90&&en.Value>0,"lift access");
+                typeof(JEITourController).GetProperty("IsRunning").SetValue(p,false);
+                yield return new WaitForSeconds(.2f);
+                Check(d.Current==JEIDeanDirector.State.Chase,"near lift");
+                Check(lift.TryCall(),"call");
+                for(int i=0;i<500&&!lift.IsOpen;i++)lift.AdvanceLift(.04f);
+                Physics.SyncTransforms();
+                Walk(10.9f,1.8f); Check(lift.TrySelectFloor(6),"board");
+                yield return new WaitForSeconds(1.22f);
+                Report("RIDING");
+                Check(d.Floor==5 && d.Current==JEIDeanDirector.State.Chase,"early lift release");
+                for(int i=0;i<500&&!lift.IsOpen;i++)lift.AdvanceLift(.04f);
+                yield return new WaitForSeconds(.34f);
+                Report("LIFTEXIT");
+                Check(d.Floor==6 && !a.enabled,"lift");
+            }
+            Place(n,10.9f,4.52f);
+            yield return new WaitForSeconds(.23f);
+            Report("CLEARED");
+            Check(!a.enabled&&d.Floor==n,"event repeated");
+        }
+        Place(6,-.85f,-9.47f);
+        p.FaceWorldPosition(intro.ArchiveTerminalTarget.position+Vector3.up*.42f);
+        yield return new WaitForSeconds(.35f);
+        Report("SIX");
+        Check(story.TryInteract(),"terminal");
+        yield return new WaitForSecondsRealtime(1.8f);
+        Invoke(intro,"StartRestoration");
+        yield return new WaitForSecondsRealtime(7.52f);
+        Report("CONVERSION");
+        Shot("Transition");
+        yield return new WaitForSecondsRealtime(8.1f);
+        Report("END");
+        Check(d.Current==JEIDeanDirector.State.Friendly&&g.CurrentChapter==JEIArchiveProgress.Chapter.Completed&&intro.RestoredFloorCount==6,"failed friendly");
+        Invoke(story,"ContinueExploring");
+        yield return new WaitForSecondsRealtime(1.85f);
+        Place(6,2,-9.4f);p.FaceWorldPosition(a.transform.position+Vector3.up*1.36f);
+        yield return new WaitForSeconds(.5f);
+        Shot("Friendly");
+        Debug.Log("DEAN_TALK "+d.CanTalk);
+        Check(d.CanTalk,"friendly talk");
+        d.Talk();
+        yield return null; yield return null;
+        var mixer=Field(d,"sound");
+        Check(((AudioSource[])Field(mixer,"music"))[3].volume>0 && ((AudioSource)Field(mixer,"pulse")).volume==0,"ending mix");
+        Check(Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Count(x=>x.isActiveAndEnabled)==1,"listeners");
+        Place(3,10,4.6f);
+        yield return new WaitForSeconds(.5f);
+        Check(d.Current==JEIDeanDirector.State.Friendly && !a.enabled,"hostile after ending");
+    }
+}

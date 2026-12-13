@@ -102,7 +102,7 @@ public sealed class JEIArchiveUI : MonoBehaviour
         Cursor.visible = true;
     }
 
-    void DisplayPhoto()
+    void DisplayPhoto(bool turningPage = false)
     {
         var photo = photos[selectedGroup][selectedIndex];
         var texture = photo.texture;
@@ -124,8 +124,15 @@ public sealed class JEIArchiveUI : MonoBehaviour
         photoNumber.text = $"{selectedIndex + 1} / {photos[selectedGroup].Length}";
         previousPhoto.interactable = CanNavigateTo(selectedIndex - 1);
         nextPhoto.interactable = CanNavigateTo(selectedIndex + 1);
-        if (texture && progress.MarkViewed(selectedGroup, selectedIndex))
-            PhotographRecovered?.Invoke(selectedGroup);
+        bool recovered = texture && progress.MarkViewed(selectedGroup, selectedIndex);
+        if (turningPage) JEIAudio.Play(JEISound.PageTurn);
+        if (!recovered) return;
+
+        // One soft turn per navigation. Reserve the chime for opening a new
+        // record and the distinct completion cue for the end of a set.
+        if (progress.IsComplete(selectedGroup)) JEIAudio.Play(JEISound.ArchiveComplete);
+        else if (!turningPage) JEIAudio.Play(JEISound.Confirm);
+        PhotographRecovered?.Invoke(selectedGroup);
     }
 
     void Update()
@@ -164,8 +171,7 @@ public sealed class JEIArchiveUI : MonoBehaviour
         int next = selectedIndex + direction;
         if (!CanNavigateTo(next)) return;
         selectedIndex = next;
-        JEIAudio.Play(JEISound.PageTurn);
-        DisplayPhoto();
+        DisplayPhoto(turningPage: true);
     }
 
     void SetDescriptionVisible()

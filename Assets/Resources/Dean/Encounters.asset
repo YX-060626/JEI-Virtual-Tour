@@ -1,0 +1,188 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: da77158b6bb9db744a8bcb0428df9a34, type: 3}
+  m_Name: Encounters
+  m_EditorClassIdentifier: Assembly-CSharp::JEIDeanSettings
+  serious: {fileID: 6239328046898476945, guid: 64e45c6820f0cfc41963acf38f026114, type: 3}
+  friendly: {fileID: 8654932830460449727, guid: 4858209e2817af54bb259c8ec55cab5d, type: 3}
+  redEyes: {fileID: 2100000, guid: ddae99e64e8d5e443bd46f679cfd453f, type: 2}
+  second:
+    surface: {fileID: 23800000, guid: e0aaf0b70be01ce40994adf72bf631df, type: 2}
+    checkpoint: {x: 9, y: 4.6}
+    points:
+    - {x: -13, y: 4.6}
+    - {x: 13, y: 4.6}
+    - {x: 13, y: -4.6}
+    - {x: -13, y: -4.6}
+    patrol: 2
+    chase: 4.5
+    sight: 8
+    hearing: 6
+    searchSeconds: 6
+  third:
+    surface: {fileID: 23800000, guid: 693a3fcba2603204589c015fe9e5b17c, type: 2}
+    checkpoint: {x: -12, y: 4.6}
+    points:
+    - {x: 13, y: 4.6}
+    - {x: -13, y: 4.6}
+    - {x: -13, y: -4.6}
+    - {x: 5, y: -4.6}
+    - {x: 5, y: 4.6}
+    - {x: -5, y: 4.6}
+    - {x: -5, y: -4.6}
+    - {x: 13, y: -4.6}
+    patrol: 2.5
+    chase: 5.2
+    sight: 12
+    hearing: 9
+    searchSeconds: 10
+  fourth:
+    surface: {fileID: 23800000, guid: 0cf2ec9018797c948b5fefaa97774699, type: 2}
+    checkpoint: {x: 8, y: -6}
+    points:
+    - {x: -7, y: -5}
+    - {x: -6, y: -7}
+    - {x: -9, y: -6}
+    - {x: -4, y: 2}
+    - {x: -8, y: 5}
+    - {x: 7, y: 6}
+    - {x: -1, y: 6}
+    - {x: -13, y: 4}
+    - {x: 13, y: -5}
+    - {x: 4, y: -5}
+    - {x: -16, y: 7}
+    - {x: 16, y: 7}
+    - {x: -16, y: -7}
+    - {x: 16, y: -7}
+    patrol: 2
+    chase: 4.5
+    sight: 20
+    hearing: 6
+    searchSeconds: 6
+  fifth:
+    surface: {fileID: 23800000, guid: b8918d3511f54a44895e33254f32f2a6, type: 2}
+    checkpoint: {x: -10, y: 8}
+    points:
+    - {x: 0, y: -5.45}
+    - {x: 6, y: 4}
+    - {x: 5, y: 1}
+    - {x: -1, y: -6}
+    - {x: 6, y: -5}
+    - {x: -8, y: -7}
+    - {x: 12, y: -4}
+    - {x: -13, y: 4}
+    - {x: 13, y: 5}
+    - {x: -3, y: 6}
+    - {x: -16, y: 7}
+    - {x: 16, y: 7}
+    - {x: -16, y: -7}
+    - {x: 16, y: -7}
+    patrol: 2
+    chase: 4.8
+    sight: 20
+    hearing: 6
+    searchSeconds: 6
+  searchSpeed: 3.5
+  viewAngle: 90
+  walkingSound: 3
+  breathingSound: 5
+  flashlight: 15
+  proximity: 2
+  catchRadius: 1
+  confirmSeconds: 0.8
+  loseSeconds: 3
+  retryProtection: 8
+  spawnRange: {x: 15, y: 20}
+  floorTolerance: 0.09
+  turnRate: 385
+  arrival: 0.28
+  radius: 0.29
+  walking: 3.5
+  sprint: 6
+  capacity: 100
+  drain: 12.5
+  recoverDelay: 1.5
+  recovery: 12
+  unlock: 30
+  breathBob: 0.019
+  dim: 2
+  bright: 21
+  bloom: 0.48
+  flashDuration: 0.62
+  captureDuration: 3.3
+  friendlySpot: {x: 2, y: -7}
+  talkRange: 3
+  exploration: {fileID: 8300000, guid: 2f3041c2416847daa74dfe2e2049af06, type: 3}
+  danger: {fileID: 8300000, guid: 09f93aa3854737a4eadb583020378fee, type: 3}
+  pursuit: {fileID: 8300000, guid: 2baaedb2c37ff2247852d078ecf6c23a, type: 3}
+  restored: {fileID: 8300000, guid: 83f8c41acc4a16244bd98fb04fe42cdc, type: 3}
+  breath: {fileID: 8300000, guid: 52aa515cb3f9e1f4b8c33b1d68b0a20e, type: 3}
+  pulse: {fileID: 8300000, guid: d13ea2cc1f8e48c43bb78a607d64ef13, type: 3}
+  sting: {fileID: 8300000, guid: 925bf1123b377634f9e59ff8dac7c386, type: 3}
+  speech:
+  - voice: {fileID: 8300000, guid: f636adf8705e31545be2c656854de3ec, type: 3}
+    subtitle: Have you finished your assignment?
+  - voice: {fileID: 8300000, guid: f9391cd0e2b5e4e4484428a38efe17f1, type: 3}
+    subtitle: Have you submitted your report?
+  - voice: {fileID: 8300000, guid: f33538a2982cd274c9eb944ce8f229fd, type: 3}
+    subtitle: Where is your coursework?
+  - voice: {fileID: 8300000, guid: cb766e573bd504f4b8bb5e5c78418670, type: 3}
+    subtitle: The deadline is approaching.
+  - voice: {fileID: 8300000, guid: 903c97543ae4bcf4da500242413870ad, type: 3}
+    subtitle: You! Have you submitted your report?
+  - voice: {fileID: 8300000, guid: 8fc2c8db4cdd9c743a02310eef5ed39b, type: 3}
+    subtitle: Stop! I need to see your coursework!
+  - voice: {fileID: 8300000, guid: e16e7e9090dfdef4c8f4beb30418fa08, type: 3}
+    subtitle: Come back here!
+  - voice: {fileID: 8300000, guid: 80b429cc383c66c45885e7894c701df4, type: 3}
+    subtitle: Don't run away from your responsibilities!
+  - voice: {fileID: 8300000, guid: 92253452bd953a944ad3bbd29d2fea92, type: 3}
+    subtitle: Your deadline has already passed!
+  - voice: {fileID: 8300000, guid: 46b34119bbc2a6744a42d9c1491deb11, type: 3}
+    subtitle: Who's there?
+  - voice: {fileID: 8300000, guid: 74e1401f5462c364484b4f95561831ec, type: 3}
+    subtitle: Where did you go?
+  - voice: {fileID: 8300000, guid: 8bd81eed0a7a21743acbb9de0b626f90, type: 3}
+    subtitle: I know you're in here.
+  - voice: {fileID: 8300000, guid: 2aedb4e8a4325364f9cd89c3b1713ad0, type: 3}
+    subtitle: I'm afraid you'll have to do it again.
+  - voice: {fileID: 8300000, guid: 7777df0e599a45d4282c59dc70055f53, type: 3}
+    subtitle: Your assignment needs to be resubmitted!
+  - voice: {fileID: 8300000, guid: 1a3622575efc2bd46a1625ed2943d740, type: 3}
+    subtitle: No excuses. Back to work!
+  - voice: {fileID: 8300000, guid: cd2d982ff513350459a9662c6f0a51ba, type: 3}
+    subtitle: Please keep quiet. This is a library.
+  - voice: {fileID: 8300000, guid: d7096822578a4754cb3b371eeb8fcf2e, type: 3}
+    subtitle: Have you submitted your final report?
+  - voice: {fileID: 8300000, guid: fef4791b8fbb1c04b9239b00105161bc, type: 3}
+    subtitle: Stop! Have you finished your final assignment?
+  - voice: {fileID: 8300000, guid: 83f035cd62a01024cb9d5b7ba68076a5, type: 3}
+    subtitle: Well done! Your final assignment has been accepted.
+  - voice: {fileID: 8300000, guid: e9c5d2717387bd74baac6d74f59d9b80, type: 3}
+    subtitle: Thank you for restoring our college's memories.
+  - voice: {fileID: 8300000, guid: 7d4a38cc7a7681e419da067cc11e3f7b, type: 3}
+    subtitle: Now you can explore the building freely.
+  - voice: {fileID: 8300000, guid: 67e9001e52a5b1940a08a2d3a21791c7, type: 3}
+    subtitle: Well done! Your final assignment has been accepted. You have recovered
+      our memories and brought the light back to our building. Now you can explore
+      freely.
+  patrolTalk: {x: 15, y: 25}
+  chaseTalk: {x: 6, y: 10}
+  crossfade: 2.2
+  near: 13
+  voiceRange: 32
+  explorationVolume: 0.45
+  score: 0.6
+  dialogue: 0.95
+  duck: 0.26
+  heartbeat: 0.55
+  panting: 0.7
