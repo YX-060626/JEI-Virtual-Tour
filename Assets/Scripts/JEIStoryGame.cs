@@ -13,7 +13,7 @@ public sealed class JEIStoryGame : MonoBehaviour
         ("Recover exterior archives", "Room 1-005"),
         ("Recover first-floor archives", "Room 1-004"),
         ("Recover second-floor archives", "Room 2-001"),
-        ("Recover third-floor archives", "Room 3-004"),
+        ("Recover third-floor archives", "Room 3-006"),
         ("Recover fourth-floor archives", "Desks behind the elevator"),
         ("Recover campus event archives", "Fifth-floor bench")
     };
@@ -23,6 +23,19 @@ public sealed class JEIStoryGame : MonoBehaviour
     JEIOpeningDirector opening;
     JEIDeanDirector dean;
     JEIStoryMap map;
+    internal JEIOfficeTrial Trial { get; private set; }
+    internal JEILiftFault LiftFault { get; private set; }
+    void OnDestroy()
+    {
+        Trial?.Dispose();
+        LiftFault?.Dispose();
+    }
+    internal void BeginOfficeScene()
+    {
+        map.ShowHUD(false);
+        InteractionPrompt = null;
+        dean.BeginFinalTest();
+    }
     JEIArchiveUI archiveUI;
     JEIStoryDialog dialog;
     JEIArchiveProgress progress;
@@ -35,7 +48,7 @@ public sealed class JEIStoryGame : MonoBehaviour
     GUIStyle noticeStyle;
     readonly RaycastHit[] interactionHits = new RaycastHit[12];
 
-    public bool BlocksGameplay => started && ((dean && dean.Capturing) || (opening && opening.BlocksGameplay) || (archiveUI && archiveUI.IsOpen) || (map && map.IsOpen) || terminalOpen || endingScreen || closeFrame == Time.frameCount);
+    public bool BlocksGameplay => started && (LiftFault?.PanelOpen == true || Trial?.Busy == true || (dean && dean.Capturing) || (opening && opening.BlocksGameplay) || (archiveUI && archiveUI.IsOpen) || (map && map.IsOpen) || terminalOpen || endingScreen || closeFrame == Time.frameCount);
     internal bool EndingVisible => endingScreen;
     public bool ConsumesMenuInput => BlocksGameplay;
     public JEIArchiveProgress Progress => progress;
@@ -49,6 +62,7 @@ public sealed class JEIStoryGame : MonoBehaviour
         var photos = JEIArchiveCatalog.Load();
         progress = new JEIArchiveProgress(photos.Select(group => group.Length).ToArray());
         stacks = JEIArchivePlacement.Create(view);
+        Trial = new JEIOfficeTrial(this,view,menu);
         map = gameObject.AddComponent<JEIStoryMap>();
         map.Initialize(view, MapObjectives);
         map.OnClosed += () =>
@@ -67,6 +81,7 @@ public sealed class JEIStoryGame : MonoBehaviour
         RefreshProgress();
         dean = gameObject.AddComponent<JEIDeanDirector>();
         dean.Initialize(view, this, opening, menu);
+        if (menu.Lift) LiftFault = menu.Lift.AttachFault(this, dean);
         opening.BeginOpening();
     }
 
@@ -77,6 +92,11 @@ public sealed class JEIStoryGame : MonoBehaviour
         Notice("MISSION ACCEPTED\nFlashlight Acquired\nRecover the missing archives.");
     }
 
+    void LateUpdate()
+    {
+        if (started) Trial?.SyncVisibility(view.IsWalking);
+    }
+
     void Update()
     {
         if (!started || !opening || menu.IsMenuOpen || (dean && dean.Capturing))
@@ -84,6 +104,14 @@ public sealed class JEIStoryGame : MonoBehaviour
             if (map) map.ShowHUD(false);
             return;
         }
+        if (LiftFault?.Active == true)
+        {
+            map.ShowHUD(view.IsWalking && !LiftFault.PanelOpen);
+            InteractionPrompt = null;
+            if (view.IsWalking) LiftFault.Tick();
+            return;
+        }
+        if (Trial.Busy) { Trial.Tick(); return; }
         var keyboard = Keyboard.current;
         if (keyboard == null) return;
         if (opening.IsEnding)
@@ -109,6 +137,8 @@ public sealed class JEIStoryGame : MonoBehaviour
         }
         if (endingScreen) return;
         if (!view.IsWalking) { map.ShowHUD(false); return; }
+        if (closeFrame == Time.frameCount) return;
+        Trial.Tick();
         map.ShowHUD(progress.CurrentChapter != JEIArchiveProgress.Chapter.Opening);
         if (keyboard.mKey.wasPressedThisFrame)
         {
@@ -122,6 +152,12 @@ public sealed class JEIStoryGame : MonoBehaviour
             JEIAudio.Play(JEISound.UIClick);
             archiveUI.OpenJournal();
             OpenModal();
+            return;
+        }
+        InteractionPrompt = Trial.Prompt();
+        if (InteractionPrompt != null)
+        {
+            if (keyboard.eKey.wasPressedThisFrame) Trial.Interact();
             return;
         }
         int target = FindStack();
@@ -153,7 +189,7 @@ public sealed class JEIStoryGame : MonoBehaviour
 
     public bool TryInteract()
     {
-        if (!started || !view.IsWalking || BlocksGameplay || menu.IsMenuOpen) return false;
+        if (!started || !view.IsWalking || BlocksGameplay || menu.IsMenuOpen || LiftFault?.Active == true) return false;
         int target = FindStack();
         bool terminal = FindTerminal();
         if (!terminal && (target < 0 || !progress.IsAvailable(target))) return false;
@@ -169,7 +205,7 @@ public sealed class JEIStoryGame : MonoBehaviour
         float nearestDistance = 2.5f;
         for (int i = 0; i < stacks.Length; i++)
         {
-            if (!stacks[i]) continue;
+            if (!stacks[i] || (i == 3 && !Trial.RecoveredKey)) continue;
             Vector3 delta = stacks[i].position - eye;
             float distance = delta.magnitude;
             if (distance >= nearestDistance || Vector3.Dot(tour.view.forward, delta.normalized) < .90f) continue;
@@ -193,7 +229,7 @@ public sealed class JEIStoryGame : MonoBehaviour
                HasClearInteractionPath(eye, delta, distance, terminal);
     }
 
-    bool HasClearInteractionPath(Vector3 eye, Vector3 delta, float distance, Transform target)
+    internal bool HasClearInteractionPath(Vector3 eye, Vector3 delta, float distance, Transform target)
     {
         Vector3 direction = delta / distance;
         var hits = interactionHits;
@@ -216,20 +252,29 @@ public sealed class JEIStoryGame : MonoBehaviour
 
     Vector3[] MapObjectives(int floor)
     {
+        if (LiftFault?.Active == true) return Array.Empty<Vector3>();
         if (progress.CurrentChapter == JEIArchiveProgress.Chapter.ReturnArchives && floor == 6)
             return opening.ArchiveTerminalTarget ? new[] { opening.ArchiveTerminalTarget.position } : Array.Empty<Vector3>();
         int group = progress.TrackedGroup;
+        if (group == 3 && floor == 3) return new[] { Trial.Objective(stacks[3].position) };
         return group >= 0 && GroupFloor[group] == floor && stacks[group]
             ? new[] { stacks[group].position }
             : Array.Empty<Vector3>();
     }
 
-    void RefreshProgress()
+    internal void RefreshProgress()
     {
+        Trial.Sync();
         for (int i = 0; i < stacks.Length; i++)
-            if (stacks[i]) JEIArchivePlacement.SetAvailable(stacks[i], progress.IsAvailable(i), progress.IsComplete(i));
+            if (stacks[i]) JEIArchivePlacement.SetAvailable(stacks[i], progress.IsAvailable(i) && (i != 3 || Trial.RecoveredKey), progress.IsComplete(i));
 
+        if (LiftFault?.Active == true)
+        {
+            map.PresentObjective(40, "Restore the elevator power.", "Use the panel beside the doors");
+            return;
+        }
         int group = progress.TrackedGroup;
+        if (group == 3 && Trial.ShowObjective(map)) return;
         if (group >= 0)
         {
             var objective = Objectives[group];
@@ -242,7 +287,7 @@ public sealed class JEIStoryGame : MonoBehaviour
             map.PresentObjective(-1);
     }
 
-    void OpenModal()
+    internal void OpenModal()
     {
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -257,7 +302,7 @@ public sealed class JEIStoryGame : MonoBehaviour
             $"\nPhotographs Recovered: {progress.Collected} / {progress.Total}");
     }
 
-    void CloseModal()
+    internal void CloseModal()
     {
         closeFrame = Time.frameCount;
         Cursor.lockState = CursorLockMode.Locked;
@@ -265,7 +310,7 @@ public sealed class JEIStoryGame : MonoBehaviour
         map.ShowHUD(true);
     }
 
-    void Notice(string message)
+    internal void Notice(string message)
     {
         notice = message;
         noticeUntil = Time.unscaledTime + 3f;

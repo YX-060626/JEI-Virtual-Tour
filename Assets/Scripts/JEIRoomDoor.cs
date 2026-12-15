@@ -27,6 +27,25 @@ public sealed class JEIRoomDoor : MonoBehaviour
     float progress;
     bool movementSoundPending;
 
+    Action locked;
+    internal Transform Leaf => hinge;
+    internal bool Locked => locked != null;
+
+    internal void Lock(Action onAttempt, bool deferClosing = false)
+    {
+        locked = onAttempt;
+        if (!deferClosing) CloseForStory();
+    }
+    internal void Unlock() => locked = null;
+
+    internal void CloseForStory()
+    {
+        if (!TargetOpen) return;
+        TargetOpen = false;
+        movementSoundPending = IsMoving;
+        if (movementSoundPending) JEIAudio.PlayAt(JEISound.DoorHandle, InteractionPoint);
+    }
+
     public bool TargetOpen { get; private set; }
     public bool IsOpen => progress >= 1f - PoseTolerance;
     public bool IsMoving => Mathf.Abs(progress - (TargetOpen ? 1f : 0f)) >= PoseTolerance;
@@ -81,6 +100,7 @@ public sealed class JEIRoomDoor : MonoBehaviour
     /// <summary>Set a pose for editor geometry checks. Gameplay uses TryToggle.</summary>
     public void SetOpenImmediate(bool open)
     {
+        if (open && Locked) return;
         TargetOpen = open;
         IsBlocked = false;
         movementSoundPending = false;
@@ -97,6 +117,7 @@ public sealed class JEIRoomDoor : MonoBehaviour
 
     public bool TryToggle()
     {
+        if (Locked) { locked(); return false; }
         if (!hinge || leafColliders == null || leafColliders.Length == 0) return false;
         bool nextOpen = !TargetOpen;
         float firstStep = Mathf.MoveTowards(progress, nextOpen ? 1f : 0f, MaxProgressStep());

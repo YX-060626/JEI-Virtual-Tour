@@ -20,11 +20,11 @@ internal sealed class JEIDeanHUD
         Paint(shade, 0);
         gauge = Rect(parent, "Endurance", new Vector2(-92,87), new Vector2(104,104), Vector2.right).gameObject;
         ring = Graphic(gauge.transform,"Remaining sprint",Vector2.zero,new Vector2(92,92));
-        Paint(ring,1);
+        Paint(ring,RingMask);
         ring.type = Image.Type.Filled;
         ring.fillMethod = Image.FillMethod.Radial360;
         lungs = Graphic(gauge.transform,"Breathing",Vector2.zero,new Vector2(68,68));
-        Paint(lungs,2);
+        Paint(lungs,LungMask);
         instruction = Label(parent, "", 21, 0, 205, Accent, new Vector2(.5f,0));
         curtain = Graphic(parent, "Fade",Vector2.zero, Vector2.zero);
         curtain.color = Color.clear;
@@ -126,10 +126,19 @@ internal sealed class JEIDeanHUD
         }
         return t;
     }
+    internal const int RingMask = 1, LungMask = 2;
     void Paint(Image image, int index)
     {
+        var tex = textures[index] = CreateMask(index);
+        image.sprite = sprites[index] = Sprite.Create(tex,new UnityEngine.Rect(0,0,tex.width,tex.height),
+            Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+    }
+
+    // The guide and live HUD use the same geometry. Each owns its texture for its own lifetime.
+    internal static Texture2D CreateMask(int index)
+    {
         const int n = 192;
-        var tex = textures[index] = new Texture2D(n,n,TextureFormat.RGBA32,false);
+        var tex = new Texture2D(n,n,TextureFormat.RGBA32,false);
         var pixels = new Color32[n*n];
         for (int j=0;j<pixels.Length;j++)
         {
@@ -138,7 +147,7 @@ internal sealed class JEIDeanHUD
             float r = Mathf.Sqrt(x*x+y*y);
             float a;
             if (index == 0) a = Mathf.Pow(Mathf.Clamp01((r-.57f)*1.44f),2);
-            else if (index == 1) a = Mathf.Clamp01((.041f-Mathf.Abs(r-.92f))*95);
+            else if (index == RingMask) a = Mathf.Clamp01((.041f-Mathf.Abs(r-.92f))*95);
             else
             {
                 float v = Mathf.Clamp01((y+.77f)/1.34f);
@@ -152,7 +161,7 @@ internal sealed class JEIDeanHUD
             pixels[j] = new Color(1,1,1,a);
         }
         tex.SetPixels32(pixels); tex.wrapMode=TextureWrapMode.Clamp; tex.Apply(false,true);
-        image.sprite = sprites[index] = Sprite.Create(tex,new UnityEngine.Rect(0,0,n,n),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+        return tex;
     }
     public void Show(bool visible)
     {

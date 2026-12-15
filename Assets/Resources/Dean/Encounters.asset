@@ -175,6 +175,8 @@ MonoBehaviour:
     subtitle: Well done! Your final assignment has been accepted. You have recovered
       our memories and brought the light back to our building. Now you can explore
       freely.
+  - voice: {fileID: 8300000, guid: 8bbab4a246ef49b6b5a065bf99ad83b2, type: 3}
+    subtitle: Let's see what you've learned.
   patrolTalk: {x: 15, y: 25}
   chaseTalk: {x: 6, y: 10}
   crossfade: 2.2

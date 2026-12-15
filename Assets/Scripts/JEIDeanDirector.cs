@@ -84,10 +84,65 @@ public sealed class JEIDeanDirector : MonoBehaviour
         hud?.Dispose();
     }
 
+    internal bool Escaping => Current == State.Chase || Capturing ||
+        (special && (events[Floor] == EventState.Active || events[Floor] == EventState.Pending));
+
+    internal void BeginLiftFailure()
+    {
+        nav.Freeze(true);
+        sound.Depart();
+        sound.Sting();
+    }
+
+    internal void BeginFinalTest()
+    {
+        if (Floor != 3) ChangeFloor(3);
+        sound.Depart();
+        Enter(State.Patrol);
+        nav.Disable();
+        actor.Position(story.Trial.Speaker, building.floors[2].forward);
+        sound.Say(22, true);
+    }
+
+    void DuringFinalTest(float dt)
+    {
+        // The trial owns the existing actor. Neither modal puzzle pauses its music.
+        bool pause = menu.IsMenuOpen || !building.IsWalking;
+        sound.Pause(pause);
+        if (pause) { hud.Show(false); return; }
+        if (story.Trial.Staging) actor.Animate(dt,true);
+        else if (actor.Root.gameObject.activeSelf) actor.Enable(false);
+        sound.Mix(Cue.Exploration,story.Trial.Speaker + Vector3.up * 1.55f,energy.Fatigue,false,dt);
+        if (story.BlocksGameplay)
+        {
+            hud.Show(false);
+            if (story.Trial.Staging) hud.Caption(sound.Subtitle);
+        }
+        else
+        {
+            hud.Show(true);
+            hud.Tick(energy,sound.Subtitle,null);
+        }
+    }
+
     void LateUpdate()
     {
         if (progress == null || progress.CurrentChapter == Chapter.Opening) return;
         float dt = Time.deltaTime;
+        if (story.LiftFault?.Active == true)
+        {
+            bool paused = menu.IsMenuOpen || !building.IsWalking;
+            sound.Pause(paused);
+            story.LiftFault.PauseVoice(paused);
+            hud.Show(false);
+            if (!paused)
+            {
+                sound.Mix(Cue.Exploration, actor.Face, 0, false, dt, outage: true);
+                if (!story.LiftFault.PanelOpen) hud.Caption(story.LiftFault.Caption);
+            }
+            return;
+        }
+        if (story.Trial.Isolated) { DuringFinalTest(dt); return; }
         bool cinematic = progress.CurrentChapter == Chapter.Restoring;
         bool blocked = !Capturing && (menu.IsMenuOpen || !building.IsWalking || (story.BlocksGameplay && !cinematic));
         nav.Freeze(blocked || Capturing);

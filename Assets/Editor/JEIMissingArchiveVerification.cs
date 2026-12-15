@@ -52,7 +52,7 @@ public static partial class JEIStructureBlockout
                 storyChecks = StoryChecks();
                 ShaderUtil.allowAsyncCompilation = false;
                 Resources.FindObjectsOfTypeAll<EditorWindow>().FirstOrDefault(window => window.GetType().Name == "GameView")?.Focus();
-                storyDeadline = EditorApplication.timeSinceStartup + 120;
+                storyDeadline = EditorApplication.timeSinceStartup + 150;
             }
             if (EditorApplication.timeSinceStartup > storyDeadline) throw new TimeoutException("Timed out during story verification. See the last recorded stage.");
             if (storyWait != null && !storyWait()) return;
@@ -222,6 +222,7 @@ public static partial class JEIStructureBlockout
             yield return StoryDelay(.1);
             RequireAfterHours(!view.IsWalking && !beam.gameObject.activeInHierarchy,
                 "Tab must open the overview and hide the beam there.");
+            VerifyOverviewZoom(view);
             VerifyOneCamera();
             PressTourKey(keyboard, Key.Tab, view);
             yield return StoryDelay(.1);
@@ -239,6 +240,8 @@ public static partial class JEIStructureBlockout
             RequireAfterHours(emergencyLights.All(floor => floor.Length > 0 && floor.All(light => light.intensity > 0f)),
                 "Each floor must retain low-level emergency lighting.");
             StoryReport("PASS — Camera moved, terminal pages accepted, physical pickup enabled flashlight and Chapter I. Emergency lights remained on across all six floors.");
+            foreach (var check in VerifyLiftCircuit(view, tour, keyboard, StoryShot)) yield return check;
+            StoryReport("PASS — The closed cabin lost power once, held its position, preserved a partial circuit and reopened after repair.");
             VerifyWorldAudioRoutes(view, tour);
             StoryReport("PASS — Physical walking, running, jumping, landing, wood and glass door movements, and lift ride started their intended 3D SFX.");
             StoryReport("PASS — The empty lift closed after its exit delay and stayed parked. The doorway and E key reopened it.");
@@ -282,6 +285,8 @@ public static partial class JEIStructureBlockout
             int[] floors = { 1, 1, 2, 3, 4, 5 };
             for (int group = 0; group < stacks.childCount; group++)
             {
+                if (group == 3)
+                    foreach (var check in VerifyOfficeTrial(view, tour, story, keyboard, StoryShot)) yield return check;
                 StoryReport("Checking archive " + stacks.GetChild(group).name);
                 var stack = stacks.GetChild(group);
                 int before = story.Progress.Collected;
@@ -525,6 +530,162 @@ public static partial class JEIStructureBlockout
         }
     }
 
+    static IEnumerable<Func<bool>> VerifyOfficeTrial(JEIStructureView view, JEITourController tour,
+        JEIStoryGame story, Keyboard keyboard, Action<string> shot)
+    {
+        Transform floor = view.floors[2];
+        var doors = floor.Find("10_Room_Openings").GetComponentsInChildren<JEIRoomDoor>();
+        var office = doors.Single(d => d.transform.parent.name.StartsWith("03-N04 "));
+        var archive = doors.Single(d => d.transform.parent.name.StartsWith("03-S01 "));
+        var room = floor.Find("06_Furnished_Rooms").Cast<Transform>().Single(t => t.name.StartsWith("03-N04__"));
+        var key = room.Find("Office computer workstation/Room 3-006 key");
+        var note = room.Find("Walnut reception table/Final test note");
+        var stack = view.transform.parent.Find("Story archive paper stacks").GetChild(3);
+        int before = story.Progress.Collected;
+        void Place(float x, float z, Vector3 aim) =>
+            PlaceStoryPlayer(tour,floor.TransformPoint(x,.06f,z),aim);
+        Func<bool> Press(Key keyCode)
+        {
+            keyboard.MakeCurrent();
+            int queued=Time.frameCount;
+            InputSystem.QueueStateEvent(keyboard,new UnityEngine.InputSystem.LowLevel.KeyboardState(keyCode));
+            bool released=false;
+            return () =>
+            {
+                if (Time.frameCount<=queued+1) return false;
+                if (!released)
+                {
+                    InputSystem.QueueStateEvent(keyboard,new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                    released=true;
+                }
+                return true;
+            };
+        }
+        void Check(bool test,string reason) => RequireAfterHours(test,"Office trial: " + reason);
+        void Click(string name)
+        {
+            var button = UnityEngine.Object.FindObjectsByType<Button>(FindObjectsSortMode.None)
+                .Single(b => b.name==name && b.isActiveAndEnabled);
+            Canvas.ForceUpdateCanvases();
+            var rect=(RectTransform)button.transform;
+            var pointer=new PointerEventData(EventSystem.current)
+            {
+                button=PointerEventData.InputButton.Left,
+                position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(rect.rect.center))
+            };
+            var hits=new List<RaycastResult>();
+            EventSystem.current.RaycastAll(pointer,hits);
+            Check(hits.Count>0 && hits[0].gameObject==button.gameObject,"unreachable button " + name);
+            ExecuteEvents.Execute(button.gameObject,pointer,ExecuteEvents.pointerClickHandler);
+        }
+
+        Check(stack.name.EndsWith("3-006") && floor.InverseTransformPoint(stack.position).z < -6,"incorrect archive location");
+        AimStoryTarget(view,tour,stack.position,3);
+        Check(!story.TryInteract(),"archive available inside the locked room");
+        Place(-12.175f,-4.55f,archive.InteractionPoint);
+        yield return StoryDelay(.25);
+        Check(JEIRoomDoor.FindLookTarget(tour)==archive && !archive.TryToggle(),"3-006 is not locked");
+        yield return StoryDelay(.32);
+        shot("Trial_Locked");
+        // Reset the floor patrol before relocating the test player across the building.
+        // A direct teleport from 3-006 can land inside the active agent in the north hall.
+        PlaceStoryPlayer(tour,view.floors[0].TransformPoint(0,.06f,4.6f),office.InteractionPoint);
+        yield return StoryDelay(.33);
+        Place(8.7f,4.46f,office.InteractionPoint);
+        yield return StoryDelay(.18);
+        Check(JEIRoomDoor.FindLookTarget(tour)==office && office.TryToggle(),"3-004 entrance");
+        yield return () => office.IsOpen;
+        Place(8.52f,9.85f,key.position+Vector3.up*.17f);
+        yield return StoryDelay(.36);
+        shot("Trial_Key");
+        yield return Press(Key.E);
+        Check(story.BlocksGameplay && !key.gameObject.activeSelf && !office.TryToggle(),"key pickup, blocks="+story.BlocksGameplay+" key="+key.gameObject.activeSelf+" current="+Keyboard.current);
+        yield return StoryDelay(.81);
+        shot("Trial_Dean");
+        yield return () => !story.BlocksGameplay;
+        Check(!office.TargetOpen && !office.IsMoving && !office.TryToggle(),"door did not latch");
+        Place(8.7f,7.46f,office.InteractionPoint);
+        yield return StoryDelay(.27);
+        yield return Press(Key.F);
+        for (int i=0;i<46;i++) tour.MoveCharacter(Vector2.up,i==3,.02f);
+        Check(!office.TargetOpen && floor.InverseTransformPoint(tour.transform.position).z>6,"walk or jump bypass");
+        Place(9.12f,9.16f,note.position);
+        yield return StoryDelay(.23);
+        shot("Trial_Table");
+        yield return Press(Key.E);
+        yield return StoryDelay(.15);
+        RequireVisibleStoryText("YOUR FINAL TEST");
+        Check(story.BlocksGameplay,"note not modal");
+        shot("Trial_Letter");
+        yield return Press(Key.Escape);
+        yield return StoryDelay(.18);
+        Check(!story.BlocksGameplay,"note exit");
+        Place(8.7f,7.43f,office.InteractionPoint-Vector3.right*.42f);
+        yield return StoryDelay(.3);
+        shot("Trial_Door");
+        yield return Press(Key.E);
+        yield return StoryDelay(.24);
+        Check(story.BlocksGameplay,"puzzle did not open");
+        shot("Trial_Rings");
+        Transform Ring(int index) => GameObject.Find("Mechanism").transform.Find("Three-ring lock/Ring"+index);
+        int Step(int index) => Mathf.RoundToInt(Ring(index).localEulerAngles.z/60)%6;
+        int outer=Step(0);
+        Check(outer!=0 && Step(1)!=0 && Step(2)!=0,"starting combination");
+        Click("Unlock");
+        RequireVisibleStoryText("INCORRECT COMBINATION");
+        Check(!office.TryToggle(),"incorrect code released door");
+        Click("Outer ring clockwise");
+        yield return StoryDelay(.37);
+        int rotated=Step(0);
+        Check(rotated==(outer+5)%6,"clockwise detent");
+        yield return Press(Key.Escape);
+        yield return StoryDelay(.24);
+        Check(!story.BlocksGameplay && !office.TryToggle(),"exit bypass");
+        yield return Press(Key.E);
+        yield return StoryDelay(.18);
+        Check(Step(0)==rotated,"orientation lost");
+        Click("Reset");
+        yield return StoryDelay(.32);
+        Check(Step(0)==outer,"reset state");
+        for(int i=0;i<3;i++)
+        {
+            string name=new[]{"Outer ring","Middle ring","Inner ring"}[i];
+            for(int turn=0;turn<5 && Step(i)!=0;turn++)
+            {
+                Click(name+(Step(i)<=3 ? " clockwise":" counterclockwise"));
+                yield return StoryDelay(.35);
+            }
+            Check(Step(i)==0,"failed to align "+name);
+        }
+        Click("Unlock");
+        yield return Press(Key.Escape);
+        yield return StoryDelay(.46);
+        RequireVisibleStoryText("ACCESS GRANTED");
+        shot("Trial_Solved");
+        yield return () => !story.BlocksGameplay;
+        Check(office.TryToggle(),"office did not unlock");
+        yield return () => office.IsOpen;
+        Check(!archive.TryToggle(),"threshold not yet crossed");
+        tour.FaceWorldPosition(floor.TransformPoint(8.7f,1.65f,4.5f));
+        for(int i=0;i<37;i++) tour.MoveCharacter(Vector2.up,false,.02f);
+        yield return StoryDelay(.25);
+        Check(floor.InverseTransformPoint(tour.transform.position).z<5.7f,"cannot walk into corridor");
+        Check(!key.gameObject.activeSelf && story.Progress.Collected==before,"duplicate key or modified progress");
+        Place(8.7f,8.13f,office.InteractionPoint);
+        yield return StoryDelay(.25);
+        Check(office.IsOpen && !story.BlocksGameplay,"second trap on re-entry");
+        var dean = story.GetComponent<JEIDeanDirector>();
+        Check(dean.Floor == 3 && !dean.Capturing, "the patrol did not resume on floor 3");
+        // Leave and return to avoid teleporting onto the newly resumed patrol.
+        // This also verifies that the release persists across floor changes.
+        PlaceStoryPlayer(tour,view.floors[0].TransformPoint(0,.06f,4.6f),archive.InteractionPoint);
+        yield return StoryDelay(.45);
+        Place(-12.175f,-4.56f,archive.InteractionPoint);
+        yield return StoryDelay(.25);
+        Check(archive.TryToggle(),"3-006 still locked");
+        yield return () => archive.IsOpen;
+    }
+
     static void AimStoryTarget(JEIStructureView view, JEITourController tour, Vector3 target, int floor)
     {
         var body = tour.GetComponent<CharacterController>();
@@ -580,11 +741,21 @@ public static partial class JEIStructureBlockout
     static void VerifyTourGuide(JEITourHUD hud)
     {
         RequireAfterHours(hud.Expanded, "How to Play did not open.");
-        RequireVisibleStoryText("WASD / MOUSE");
-        RequireVisibleStoryText("TAB");
-        RequireAfterHours(hud.GetComponentsInChildren<TMP_Text>()
-            .Any(label => label.isActiveAndEnabled && label.text == "V"),
-            "How to Play must show the perspective shortcut.");
+        VerifyMenuViewport(hud);
+        var guide = hud.GetComponentInChildren<JEIGuideArt>();
+        RequireAfterHours(guide, "Guide artwork is missing.");
+        var labels = guide.GetComponentsInChildren<TMP_Text>();
+        foreach (var required in new[] { "YOUR MISSION", "CONTROLS", "EXPLORE & SOLVE", "BEWARE OF THE DEAN",
+            "MANAGE YOUR STAMINA", "WASD", "MOUSE", "SHIFT", "SPACE", "V", "F", "E", "G", "J", "T", "M", "TAB", "ESC", "Back" })
+            RequireAfterHours(labels.Any(label => label.isActiveAndEnabled && label.text == required),
+                "Missing guide heading or control " + required);
+        foreach (var label in labels)
+        {
+            label.ForceMeshUpdate();
+            RequireAfterHours(!label.isTextOverflowing, "Guide text overflow: " + label.text);
+        }
+        foreach (var graphic in new[] { "Dean Gao portrait", "Stamina ring", "Lungs" })
+            RequireAfterHours(guide.transform.Find(graphic).GetComponent<RawImage>().texture, "Missing " + graphic);
     }
 
     static void RequireVisibleStoryText(string text)
@@ -601,6 +772,42 @@ public static partial class JEIStructureBlockout
         double until = EditorApplication.timeSinceStartup + seconds;
         int frame = Time.frameCount;
         return () => Time.frameCount > frame && EditorApplication.timeSinceStartup >= until;
+    }
+
+    static void VerifyOverviewZoom(JEIStructureView view)
+    {
+        var mouse = InputSystem.AddDevice<Mouse>();
+        float initial = view.distance;
+        try
+        {
+            void Scroll(float notches)
+            {
+                mouse.MakeCurrent();
+#if UNITY_EDITOR_WIN
+                if (InputSystem.settings.scrollDeltaBehavior == InputSettings.ScrollDeltaBehavior.KeepPlatformSpecificInputRange)
+                    notches *= 120f;
+#endif
+                InputSystem.QueueStateEvent(mouse, new UnityEngine.InputSystem.LowLevel.MouseState
+                    { scroll = new Vector2(0f, notches) });
+                InputSystem.Update();
+                view.SendMessage("Update");
+                view.SendMessage("LateUpdate");
+            }
+
+            Scroll(1f);
+            RequireAfterHours(view.distance < initial - .5f &&
+                Mathf.Abs(Vector3.Distance(view.transform.position, view.target.position) - view.distance) < .01f,
+                "A normalized scroll tick must visibly zoom the overview camera in.");
+            Scroll(-1f);
+            RequireAfterHours(Mathf.Abs(view.distance - initial) < .01f,
+                "The opposite scroll tick must restore the original orbit distance.");
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(mouse);
+            view.distance = initial;
+            view.SendMessage("LateUpdate");
+        }
     }
 
     static void StoryShot(string name) => ScreenCapture.CaptureScreenshot($"{StoryReportPath}/{name}.png");

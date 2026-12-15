@@ -23,7 +23,10 @@ Open **Assets/Scenes/JEI_Floor_Structure.unity** in **Unity 6000.3.27f2** and pr
 | 1–6 / 0 | Isolate a floor / restore the whole building in overview |
 | R | Toggle the roof in overview |
 | Esc / F1 | Close the current interface or pause / open the controls |
-| F2 / F3 | Switch visual quality / show performance stats |
+| P | Switch between Clear and Smooth graphics modes |
+| O | Show or hide FPS and frame times |
+
+At 1080p and above, the tour starts in **Smooth**. It renders the 3D scene at up to 85% scale, capped at about 2.1 million pixels. Menus and the HUD stay at the display resolution. Press **P** for native-resolution **Clear** mode, or **O** to compare frame times.
 
 The archive room is accessible by either stairwell or the lift. **Continue Exploring** keeps the collected photos and restored indoor lighting in the current session. **Restart Game** resets the story and replays the opening. **Quit Game** returns to the title menu.
 

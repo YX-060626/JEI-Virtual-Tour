@@ -8,7 +8,7 @@ internal sealed class JEIDeanSound
     readonly float[] gain = new float[4];
     readonly AudioSource voice, effect, pulse, breath;
     readonly Transform parent;
-    float voiceLeft, compression = 1;
+    float voiceLeft, compression = 1, cabinGain = 1;
     int previous = -1;
     bool paused;
     public Cue Current { get; private set; }
@@ -83,12 +83,13 @@ internal sealed class JEIDeanSound
         if (play && !source.isPlaying) source.Play();
         else if (!play && source.isPlaying) source.Stop();
     }
-    public void Mix(Cue target, Vector3 speaker, float fatigue, bool searching, float dt)
+    public void Mix(Cue target, Vector3 speaker, float fatigue, bool searching, float dt, bool outage = false)
     {
         voice.transform.position = speaker;
         voiceLeft -= dt;
         if (Current == Cue.Restored) target = Cue.Restored;
         Current = target;
+        cabinGain = Mathf.MoveTowards(cabinGain, outage ? .16f : 1f, dt * .65f);
         compression = Mathf.MoveTowards(compression, Talking ? settings.duck : 1f - .58f * fatigue, dt * 3);
         for (int i = 0; i < music.Length; i++)
         {
@@ -102,7 +103,7 @@ internal sealed class JEIDeanSound
             // Keep the exploration playhead moving silently through danger and pursuit.
             // Restoration ends the loop for the rest of this playthrough.
             bool keepPlaying = track == Cue.Exploration && target != Cue.Restored;
-            Loop(music[i], volume * gain[i] * compression, keepPlaying);
+            Loop(music[i], volume * gain[i] * compression * cabinGain, keepPlaying);
         }
         float beat = target == Cue.Pursuit ? settings.heartbeat : 0;
         Loop(pulse, Mathf.MoveTowards(pulse.volume, beat, dt * 2) );

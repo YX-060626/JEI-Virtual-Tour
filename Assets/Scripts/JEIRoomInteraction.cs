@@ -34,6 +34,7 @@ public sealed class JEIRoomInteraction : MonoBehaviour
     internal string InteractionPrompt()
     {
         if (!Target || Cursor.lockState != CursorLockMode.Locked) return null;
+        if (Target.Locked) return Time.unscaledTime < blockedUntil ? "Locked" : "F — Check locked door";
         return Time.unscaledTime < blockedUntil ? "Door blocked" :
             Target.IsBlocked ? "Door blocked · F to reverse" : Target.TargetOpen ? "F — Close door" : "F — Open door";
     }

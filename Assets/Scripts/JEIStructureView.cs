@@ -19,7 +19,14 @@ public class JEIStructureView : MonoBehaviour
     [Tooltip("Preserve the scene camera position by deriving the initial orbit from it.")]
     public bool useInitialCameraPose = true;
     public float orbitSensitivity = .2f;
+    [Min(0f), Tooltip("Orbit distance per raw wheel unit. The default moves 3 m per notch.")]
     public float zoomSensitivity = .025f;
+
+    const float MaxDistance = 100f;
+    // The roof corners sit about 27 m from the full building's orbit centre.
+    // Keep close inspection of a single floor independent of the exterior zoom.
+    float MinDistance => selectedFloor == 0 ? 30f : 10f;
+    float otherViewDistance = 46f;
 
     JEITourHUD menu;
     Camera overviewCamera;
@@ -114,7 +121,7 @@ public class JEIStructureView : MonoBehaviour
             }
         }
         pitch = Mathf.Clamp(pitch, 20f, 80f);
-        distance = Mathf.Clamp(distance, 20f, 80f);
+        distance = Mathf.Clamp(distance, MinDistance, MaxDistance);
         overviewCamera.enabled = true;
         overviewListener.enabled = true;
         ReleaseCursor();
@@ -157,7 +164,22 @@ public class JEIStructureView : MonoBehaviour
             yaw += delta.x * orbitSensitivity;
             pitch = Mathf.Clamp(pitch - delta.y * orbitSensitivity, 20f, 80f);
         }
-        distance = Mathf.Clamp(distance - mouse.scroll.ReadValue().y * zoomSensitivity, 20f, 80f);
+        Zoom(mouse.scroll.ReadValue().y);
+    }
+
+    // Keep the sensitivity already saved in the scene (0.025 per raw wheel unit).
+    // The Input System normally reports one unit per notch, including on Windows.
+    void Zoom(float delta)
+    {
+        if (delta == 0f) return;
+        const float unitsPerNotch = 120f;
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && !UNITY_EDITOR)
+        if (InputSystem.settings.scrollDeltaBehavior == InputSettings.ScrollDeltaBehavior.KeepPlatformSpecificInputRange)
+            delta /= unitsPerNotch;
+#endif
+        // Preserve small trackpad deltas but cap a burst of accumulated wheel events.
+        float step = Mathf.Clamp(delta, -4f, 4f) * unitsPerNotch * zoomSensitivity;
+        distance = Mathf.Clamp(distance - step, MinDistance, MaxDistance);
     }
 
     void LateUpdate()
@@ -211,7 +233,10 @@ public class JEIStructureView : MonoBehaviour
     {
         if (number < 0 || number > floors.Length || floors.Length == 0) return;
         int previous = selectedFloor;
+        if ((previous == 0) != (number == 0))
+            (distance, otherViewDistance) = (otherViewDistance, distance);
         selectedFloor = number;
+        distance = Mathf.Clamp(distance, MinDistance, MaxDistance);
         UpdateRoofVisibility();
 
         if (floorRenderers != null && number != previous)
@@ -245,10 +270,47 @@ public class JEIStructureView : MonoBehaviour
         }
     }
 
+#if UNITY_EDITOR
+    // A newly visible floor can otherwise be drawn in the editor's cyan
+    // placeholder shader. Only wait for variants used by this camera.
+    bool restoreAsyncCompilation;
+
+    void OnEnable()
+    {
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeginOverviewRender;
+        UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += EndOverviewRender;
+    }
+
+    void BeginOverviewRender(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
+    {
+        if (camera != overviewCamera || walking || !UnityEditor.ShaderUtil.allowAsyncCompilation) return;
+        UnityEditor.ShaderUtil.allowAsyncCompilation = false;
+        restoreAsyncCompilation = true;
+    }
+
+    void EndOverviewRender(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
+    {
+        if (camera == overviewCamera) RestoreEditorCompilation();
+    }
+
+    void RestoreEditorCompilation()
+    {
+        if (!restoreAsyncCompilation) return;
+        UnityEditor.ShaderUtil.allowAsyncCompilation = true;
+        restoreAsyncCompilation = false;
+    }
+#endif
+
     void OnDisable()
     {
+#if UNITY_EDITOR
+        UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= BeginOverviewRender;
+        UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= EndOverviewRender;
+        RestoreEditorCompilation();
+#endif
         if (floorRenderers != null)
             for (int i = 0; i < floorRenderers.Length; i++) SetFloorRenderers(i, true);
+        if (selectedFloor != 0) (distance, otherViewDistance) = (otherViewDistance, distance);
         selectedFloor = 0;
         if (roof != null) foreach (var renderer in roof.GetComponentsInChildren<Renderer>(true)) renderer.enabled = true;
     }

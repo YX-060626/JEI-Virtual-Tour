@@ -19,7 +19,7 @@ See the [author's licensing page](https://incompetech.com/music/royalty-free/lic
 
 ## Dialogue and effects
 
-The 22 dialogue files are English synthetic speech rendered locally with Windows System.Speech, Microsoft Zira Desktop, from the supplied script. No recording or imitation of a real person's voice is used. No Creative Commons claim is made for synthesized speech. Check the applicable voice terms before public distribution or replace the slots with separately cleared recordings. The clips and matching captions are editable in the Speech array of Encounters.asset. Keep their order.
+The 23 dialogue files are English synthetic speech rendered locally with Windows System.Speech, Microsoft Zira Desktop, from the supplied script. No recording or imitation of a real person's voice is used. No Creative Commons claim is made for synthesized speech. Check the applicable voice terms before public distribution or replace the slots with separately cleared recordings. The clips and matching captions are editable in the Speech array of Encounters.asset. Keep their order.
 
 Pulse.wav, Breath.wav and Sting.wav are original procedural effects made for this project using decaying oscillator pairs, filtered noise and an inharmonic pitch sweep. They contain no third-party samples. Breath is a synthetic pant, not a human recording.
 
@@ -47,6 +47,11 @@ Pulse.wav, Breath.wav and Sting.wav are original procedural effects made for thi
 | Line19.wav | Thank you for restoring our college's memories. |
 | Line20.wav | Now you can explore the building freely. |
 | Line21.wav | Well done! Your final assignment has been accepted. You have recovered our memories and brought the light back to our building. Now you can explore freely. |
+| Line22.wav | Let's see what you've learned. |
 
 The four tracks use the existing Ambience mixer fader. Speech, pulse, breath and stings use SFX. In Encounters.asset, Exploration Volume starts at 0.45 before dialogue ducking and mixer settings. Score controls the other cues. The exploration loop continues silently through danger and pursuit, then fades back in at its current position. Restoration stops it until a new game. Ordinary calls follow the character in 3D. The library announcement and closing narration use the non-spatial channel so the narration remains audible during the exterior camera move.
 
+
+## Office trial
+
+Four original, procedurally synthesized cues are stored in `Assets/Resources/JEIAudio/SFX/Doors`. KeyTaken accompanies the brass key. RingClick marks a detent, LatchRefused a blocked bolt and LatchOpen a successful release. These clips use no external samples.

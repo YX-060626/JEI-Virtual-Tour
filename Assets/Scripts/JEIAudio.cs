@@ -14,7 +14,9 @@ public enum JEISound
     LiftButton, LiftDoorOpen, LiftDoorClose, LiftMove, LiftDing,
     FlashlightPickup, FlashlightOn, FlashlightOff,
     ArchivePaper, PageTurn, Confirm, ArchiveComplete, Power, TerminalBoot,
-    UIClick, UIHover, ComputerHum, EmergencyHum, LeafRustle
+    UIClick, UIHover, ComputerHum, EmergencyHum, LeafRustle,
+    KeyTaken, RingClick, LatchRefused, LatchOpen,
+    LiftTrip, LiftStatic
 }
 
 /// <summary>Owns every scene audio voice and the four persistent mixer faders.</summary>
@@ -339,10 +341,13 @@ public sealed class JEIAudio : MonoBehaviour
         JEISound.ArchiveComplete => .52f,
         JEISound.LeafRustle => .28f,
         JEISound.TerminalBoot => .30f,
+        JEISound.RingClick => .46f,
+        JEISound.KeyTaken or JEISound.LatchOpen or JEISound.LatchRefused => .52f,
         JEISound.DoorHandle => .35f,
         JEISound.FlashlightOn or JEISound.FlashlightOff => .42f,
         JEISound.FlashlightPickup => .46f,
         JEISound.Power => .35f,
+        JEISound.LiftTrip => .68f,
         JEISound.LiftDing or JEISound.LiftButton => .42f,
         JEISound.PageTurn or JEISound.ArchivePaper => .47f,
         _ => .64f
@@ -366,9 +371,9 @@ public sealed class JEIAudio : MonoBehaviour
         voice.clip = clip;
         voice.loop = true;
         voice.pitch = 1f;
-        bool lift = sound == JEISound.LiftMove;
+        bool lift = sound is JEISound.LiftMove or JEISound.LiftStatic;
         voice.outputAudioMixerGroup = groups[(int)(lift ? JEIAudioBus.SFX : JEIAudioBus.Ambience)];
-        voice.volume = lift ? .43f : .19f;
+        voice.volume = sound == JEISound.LiftStatic ? .23f : lift ? .43f : .19f;
         voice.priority = lift ? 104 : 190;
         voice.maxDistance = lift ? 9f : 5f;
         voice.transform.position = emitter.position;
@@ -420,9 +425,10 @@ public sealed class JEIAudio : MonoBehaviour
         {
             >= JEISound.FootstepStone and <= JEISound.Land => "SFX/Footsteps/",
             >= JEISound.DoorHandle and <= JEISound.GlassDoorClose => "SFX/Doors/",
-            >= JEISound.LiftButton and <= JEISound.LiftDing => "SFX/Elevator/",
+            >= JEISound.LiftButton and <= JEISound.LiftDing or JEISound.LiftTrip or JEISound.LiftStatic => "SFX/Elevator/",
             >= JEISound.FlashlightPickup and <= JEISound.FlashlightOff => "SFX/Flashlight/",
             >= JEISound.ArchivePaper and <= JEISound.ArchiveComplete => "SFX/Archive/",
+            >= JEISound.KeyTaken and <= JEISound.LatchOpen => "SFX/Doors/",
             JEISound.Power or JEISound.TerminalBoot => "SFX/Power/",
             JEISound.UIClick or JEISound.UIHover => "UI/",
             _ => "Ambience/"

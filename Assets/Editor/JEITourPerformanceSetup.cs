@@ -105,6 +105,6 @@ public static class JEITourPerformanceSetup
         var cameraData=cam.GetUniversalAdditionalCameraData();cameraData.requiresColorOption=CameraOverrideOption.Off;cameraData.requiresDepthOption=CameraOverrideOption.Off;cameraData.renderPostProcessing=false;
         var cc=player.GetComponent<CharacterController>();cc.skinWidth=.05f;cc.stepOffset=.25f;cc.minMoveDistance=0;
         EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();
-        File.WriteAllText("Library/JEI_TourPerformance.result","PASS: prototype saved; dedicated 0.85-scale pipeline, 1024 shadow map / 2 cascades, renderer features disabled on copied renderer only; original PC settings preserved; F3 frame-time HUD installed.");
+        File.WriteAllText("Library/JEI_TourPerformance.result","PASS: prototype saved; dedicated 0.85-scale pipeline, 1024 shadow map / 2 cascades, renderer features disabled on copied renderer only; original PC settings preserved; O toggles frame statistics.");
     }
 }

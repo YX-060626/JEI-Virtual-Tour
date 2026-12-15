@@ -10,7 +10,7 @@ public static class JEIArchivePlacement
     static readonly string[] StackNames =
     {
         "Exterior Architecture - 1-005", "First Floor Records - 1-004",
-        "Second Floor Records - 2-001", "Third Floor Records - 3-004",
+        "Second Floor Records - 2-001", "Third Floor Records - 3-006",
         "Fourth Floor Records - Gallery", "Campus Events and Memories - Bench"
     };
 
@@ -33,7 +33,7 @@ public static class JEIArchivePlacement
             FindDesk(FindRoom(view.floors[0], "06_Approved_Interiors", "S01__"), view.floors[0], new Vector2(-8f, -6.2f)),
             FindDesk(FindRoom(view.floors[0], "06_Approved_Interiors", "N04__"), view.floors[0], new Vector2(13.3f, 6.2f)),
             FindDesk(FindRoom(view.floors[1], "06_Furnished_Rooms", "02-N01__"), view.floors[1], new Vector2(-13f, 6.2f)),
-            FindDesk(FindRoom(view.floors[2], "06_Furnished_Rooms", "03-N04__"), view.floors[2], new Vector2(8f, 6.2f)),
+            FindDesk(FindRoom(view.floors[2], "06_Furnished_Rooms", "03-S01__"), view.floors[2], new Vector2(-12.175f, -6.2f)),
             FindNamedSurface(view.floors[3], "Window study desk", new Vector2(10f, -10f)),
             FindNamedSurface(view.floors[4], "Oak seat", new Vector2(-9.95f, 10.45f))
         };
@@ -96,7 +96,10 @@ public static class JEIArchivePlacement
             Vector3 size = Vector3.Scale(item.size, item.transform.lossyScale);
             if (Mathf.Abs(size.x) < .23f || Mathf.Abs(size.z) < .32f) continue;
             Quaternion rotation = Quaternion.Euler(0f, item.transform.eulerAngles.y, 0f);
-            foreach (float dx in new[] { .23f, -.23f, 0f, .36f, -.36f })
+            // The research table has a decorative notebook and worksheets without colliders.
+            // Only the center column is clear.
+            bool researchTable = item.name == "Shared oak table" && group.name.StartsWith("03-S01__", StringComparison.Ordinal);
+            foreach (float dx in researchTable ? new[] { 0f } : new[] { .23f, -.23f, 0f, .36f, -.36f })
             foreach (float dz in new[] { 0f, -.20f, .20f })
             {
                 float x = Mathf.Clamp(size.x * dx, -.5f * size.x + .115f, .5f * size.x - .115f);

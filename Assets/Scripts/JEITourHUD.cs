@@ -33,8 +33,12 @@ public class JEITourHUD : MonoBehaviour
     CanvasGroup main, about, pause, controls, settings, audioSettings, visiblePage;
     readonly (JEIAudioBus bus, Slider slider, TMP_Text value)[] volumeControls = new (JEIAudioBus, Slider, TMP_Text)[4];
     EventSystem eventSystem;
-    Notice movementNotice;
+    Notice statusNotice;
+    JEITourPerformance performance;
+    RectTransform statsPanel;
+    TextMeshProUGUI statsLabel;
     JEILiftController lift;
+    internal JEILiftController Lift => lift;
     JEIRoomInteraction rooms;
     RectTransform promptBar;
     TextMeshProUGUI promptLabel;
@@ -44,7 +48,7 @@ public class JEITourHUD : MonoBehaviour
     Sprite roundedSprite;
     Page page = Page.Main;
     Page settingsReturn = Page.Main;
-    bool wasWalking, wasRunning, reloading;
+    bool wasWalking, wasRunning, wasThirdPerson, reloading;
     bool restartOpening;
     JEIStoryGame story;
     float? previousTimeScale;
@@ -67,6 +71,7 @@ public class JEITourHUD : MonoBehaviour
     void Awake()
     {
         overview = GetComponent<JEIStructureView>();
+        performance = GetComponent<JEITourPerformance>();
         if (overview.walkPlayer && overview.walkPlayer.TryGetComponent(out tour))
         {
             tour.Menu = this;
@@ -118,6 +123,8 @@ public class JEITourHUD : MonoBehaviour
         if (roundedSprite) Destroy(roundedSprite);
         if (roundedTexture) Destroy(roundedTexture);
         if (vignette) Destroy(vignette);
+        if (guideRing) Destroy(guideRing);
+        if (guideLungs) Destroy(guideLungs);
     }
 
     void Update()
@@ -160,13 +167,42 @@ public class JEITourHUD : MonoBehaviour
 
     void LateUpdate()
     {
-        bool walking = overview.IsWalking && tour && !BlocksTourInput;
-        if (!walking || !wasWalking) movementNotice.Hide();
-        else if (tour.IsRunning != wasRunning) movementNotice.Show(tour.IsRunning ? "RUNNING" : "WALKING");
-        if (tour) wasRunning = tour.IsRunning;
+        bool blocked = BlocksTourInput;
+        bool walking = overview.IsWalking && tour && !blocked;
+        if (blocked) statusNotice.Hide();
+        else if (walking && wasWalking)
+        {
+            if (tour.IsThirdPerson != wasThirdPerson)
+                statusNotice.Show(tour.IsThirdPerson ? "THIRD PERSON" : "FIRST PERSON");
+            else if (tour.IsRunning != wasRunning)
+                statusNotice.Show(tour.IsRunning ? "RUNNING" : "WALKING");
+        }
+        if (tour)
+        {
+            wasRunning = tour.IsRunning;
+            wasThirdPerson = tour.IsThirdPerson;
+        }
         wasWalking = walking;
-        movementNotice.Tick();
+        statusNotice.Tick();
+        UpdateStatsPanel(!blocked && performance && performance.StatsVisible);
         SetInteractionPrompt(walking ? CurrentPrompt() : null);
+    }
+
+    internal void ShowDisplayNotice(string text) => statusNotice.Show(text, 2.8f);
+
+    void UpdateStatsPanel(bool visible)
+    {
+        if (visible && !statsPanel)
+        {
+            statsPanel = Anchor(canvas.transform, "Performance stats", Vector2.one, Vector2.one,
+                new Vector2(410, 130), new Vector2(-24, -18));
+            Fill(statsPanel, Ink, sprite: roundedSprite);
+            statsLabel = Label(statsPanel, "Frame rate", 18, 0, 374, 130, 23, Ivory, TextAlignmentOptions.MidlineLeft);
+            statsLabel.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+        if (!statsPanel) return;
+        if (statsPanel.gameObject.activeSelf != visible) statsPanel.gameObject.SetActive(visible);
+        if (visible && statsLabel.text != performance.StatsText) statsLabel.text = performance.StatsText;
     }
 
     string CurrentPrompt()
@@ -264,7 +300,15 @@ public class JEITourHUD : MonoBehaviour
         main.gameObject.SetActive(page == Page.Main);
         about.gameObject.SetActive(page == Page.About);
         pause.gameObject.SetActive(page == Page.Pause);
-        controls.gameObject.SetActive(Expanded);
+        if (Expanded)
+        {
+            if (!controls) controls = BuildControls();
+            // Keep bright world-space displays and the flashlight out of the paused guide.
+            guideBackdrop.color = page == Page.PauseControls
+                ? new Color32(10, 17, 28, 255)
+                : new Color32(7, 14, 24, 241);
+        }
+        if (controls) controls.gameObject.SetActive(Expanded);
         settings.gameObject.SetActive(page == Page.Settings);
         audioSettings.gameObject.SetActive(page == Page.Audio);
         JEIAudio.SetPaused(IsPaused);
@@ -301,7 +345,7 @@ public class JEITourHUD : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             wasWalking = false;
-            movementNotice.Hide();
+            statusNotice.Hide();
         }
     }
 
@@ -351,10 +395,9 @@ public class JEITourHUD : MonoBehaviour
         main = BuildMain();
         about = BuildAbout();
         pause = BuildPause();
-        controls = BuildControls();
         settings = BuildSettings();
         audioSettings = BuildAudioSettings();
-        movementNotice = new Notice(canvas.transform, "Movement notice", roundedSprite);
+        statusNotice = new Notice(canvas.transform, "Status notice", roundedSprite);
 
         // The tour canvas scales from 1600 x 900. 30 units give 36 px at 1080p and 72 px at 4K.
         promptBar = Anchor(canvas.transform, "Interaction prompt", new Vector2(.5f, 0f),
@@ -516,42 +559,119 @@ public class JEITourHUD : MonoBehaviour
         }
     }
 
+    Texture2D guideRing, guideLungs;
+    Image guideBackdrop;
+
     CanvasGroup BuildControls()
     {
         var screen = CreatePage("Controls screen");
-        var panel = Panel(screen, 820, 830);
-        Title(panel, "How to Play", 40, 34, 740, 60, 42);
-        Rule(panel, 42, 104, 80);
+        var canvasRect = (RectTransform)screen.transform;
+        guideBackdrop = Fill(canvasRect, Color.white);
+        var shade = Place(canvasRect, "Guide vignette", 0, 0, 0, 0);
+        shade.anchorMin = Vector2.zero;
+        shade.anchorMax = Vector2.one;
+        shade.offsetMin = shade.offsetMax = Vector2.zero;
+        var veil = shade.gameObject.AddComponent<RawImage>();
+        veil.texture = vignette;
+        veil.raycastTarget = false;
 
-        int floors = overview.floors.Length;
-        var rows = new (string key, string action)[]
+        // Expand fits this entire spread, including the outer margins, at any aspect ratio.
+        var pageRect = Anchor(canvasRect, "Guide", Vector2.one * .5f, Vector2.one * .5f,
+            new Vector2(1600, 900), Vector2.zero);
+        var art = pageRect.gameObject.AddComponent<JEIGuideArt>();
+        art.SetAllDirty();
+        var gold = new Color32(232, 199, 145, 255);
+        var red = new Color32(255, 134, 120, 255);
+        var text = new Color32(218, 224, 232, 255);
+        void Heading(string value, float x, float y, Color color, int size = 23)
         {
-            ("WASD / MOUSE", "Move and look around"),
-            ("SHIFT / SPACE", "Toggle walk or run / jump"),
-            ("STAMINA", "Recover by walking. Save your sprint for an escape."),
-            ("DEAN GAO", "Break sight on 2F–3F. Leave the floor on 4F–5F."),
-            ("V", "Switch between first-person and third-person views"),
-            ("F", "Open or close a nearby room door"),
-            ($"E / 1–{(lift ? lift.FloorCount : floors)}", "Call the lift / choose a floor inside"),
-            ("G / T", "Interact with archives / toggle flashlight"),
-            ("J / M", "Open archive journal / full map"),
-            ("TAB", "Switch between walking and building overview"),
-            ("DRAG / SCROLL", "Orbit and zoom in the overview"),
-            ($"1–{floors} / 0", "Show one floor / show all floors in the overview"),
-            ("R", "Show or hide the roof in the overview"),
-            ("ESC / F1", "Open the pause menu / open controls"),
-            ("F2 / F3", "Switch render quality / show performance")
-        };
-        float y = 133;
-        foreach (var row in rows)
-        {
-            if (row.key == "R" && !overview.CanToggleRoof) continue;
-            Label(panel, row.key, 42, y, 176, 29, 18, Accent, style: FontStyles.Bold);
-            Label(panel, row.action, 234, y, 544, 29, 20, Ivory);
-            y += 37;
+            var heading = Label(pageRect, value, x, y, 465, 36, size, color,
+                TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
+            heading.characterSpacing = 5;
         }
-        AddButton(panel, "Back", 42, y + 19, 170,
+        void Paragraph(string value, float x, float y, float width, float height)
+        {
+            var body = Label(pageRect, value, x, y, width, height, 22, text);
+            body.lineSpacing = 6;
+        }
+        var series = Label(pageRect, GameTitle.ToUpperInvariant(), 140, 30, 460, 30, 16, gold,
+            TextAlignmentOptions.MidlineLeft);
+        series.characterSpacing = 15;
+        Title(pageRect, "How to Play", 74, 52, 698, 81, 59, TextAlignmentOptions.MidlineLeft);
+
+        Heading("YOUR MISSION", 156, 170, gold);
+        Paragraph("Explore the JEI building and recover all <color=#F4D39A>29 photographs</color>.\nRestore the digital archive on <color=#F4D39A>Floor 6</color>.",
+            156, 211, 615, 66);
+        Heading("EXPLORE & SOLVE", 156, 294, gold);
+        Paragraph("Find glowing papers and view every photo in each set.\nSearch notes and objects for clues to solve puzzles.",
+            156, 335, 615, 67);
+
+        // Captured from the same serious prefab and emissive eyes used in the tour.
+        var image = Place(pageRect, "Dean Gao portrait", 95, 422, 136, 170).gameObject.AddComponent<RawImage>();
+        image.texture = Resources.Load<Texture2D>("AfterHours/DeanGuide");
+        image.raycastTarget = false;
+        Heading("BEWARE OF THE DEAN", 256, 422, red);
+        Paragraph("<color=#FF9B89>Red eyes mean danger.</color> Dean Gao can see you\nand hear your footsteps. Walk quietly and use\nwalls or corners to break her line of sight.\nChange floors to escape a chase.",
+            256, 464, 510, 136);
+
+        guideRing = JEIDeanHUD.CreateMask(JEIDeanHUD.RingMask);
+        guideLungs = JEIDeanHUD.CreateMask(JEIDeanHUD.LungMask);
+        void Gauge(string name, Texture2D mask, float size)
+        {
+            var part = Place(pageRect, name, 109 - size * .5f, 661 - size * .5f, size, size)
+                .gameObject.AddComponent<RawImage>();
+            part.texture = mask;
+            part.color = new Color32(209, 235, 248, 255);
+            part.raycastTarget = false;
+        }
+        Gauge("Stamina ring", guideRing, 66);
+        Gauge("Lungs", guideLungs, 48);
+        Heading("MANAGE YOUR STAMINA", 156, 623, gold);
+        Paragraph("Running drains stamina. Walk or rest to recover.\nAt zero, you can’t run again until you reach 30%.\nGetting caught sends you back to a checkpoint.\nYou keep every completed set of photographs.",
+            156, 662, 615, 122);
+
+        Heading("CONTROLS", 925, 170, gold);
+        void Key(string key, string action, float x, float y, float gap = 104, float width = 216)
+        {
+            float w = key.Length switch { 1 => 42, 2 => 52, 3 => 64, _ => 88 };
+            var cap = Place(pageRect, "Key " + key, x, y, w, 36);
+            Fill(cap, new Color32(92, 108, 126, 255), sprite: roundedSprite);
+            Fill(Place(cap, "Key face", 1, 1, w - 2, 32), new Color32(26, 39, 55, 255), sprite: roundedSprite);
+            var legend = Label(cap, key, 0, 0, w, 33, 17, Ivory, TextAlignmentOptions.Center, FontStyles.Bold);
+            legend.characterSpacing = 3;
+            Label(pageRect, action, x + gap, y - 2, width, 38, 21, text, TextAlignmentOptions.MidlineLeft);
+        }
+
+        const float left = 866, right = 1215;
+        Key("WASD", "Move", left, 225);
+        Key("MOUSE", "Look around", left, 274);
+        Key("SHIFT", "Toggle walk / run", left, 323);
+        Key("SPACE", "Jump", left, 372);
+        Key("V", "1st / 3rd person", left, 421);
+        Key("T", "Toggle flashlight", left, 470);
+        Key("F", "Open / close door", left, 519);
+
+        Key("E", "Use item / call lift", right, 225, 82);
+        if (lift) Key($"1–{lift.FloorCount}", "Select lift floor", right, 274, 82);
+        Key("G", "Archive / terminal", right, 323, 82);
+        Key("J", "Archive journal", right, 372, 82);
+        Key("M", "Full map", right, 421, 82);
+        Key("TAB", "Building overview", right, 470, 82);
+        Key("ESC", "Pause / close", right, 519, 82);
+
+        Fill(Place(pageRect, "Overview divider", 866, 582, 658, 1), new Color32(144,165,187,78));
+        Heading("IN BUILDING OVERVIEW", left, 598, gold, 17);
+        Key("DRAG", "Orbit", left, 645);
+        Key("WHEEL", "Zoom", left, 700);
+        Key($"1–{overview.floors.Length}", "Isolate floor", right, 645, 82);
+        Key("0", "All floors", right, 700, 56, 100);
+        if (overview.CanToggleRoof) Key("R", "Roof", 1390, 700, 55, 80);
+
+        AddButton(pageRect, "Back", 76, 808, 180,
             () => Show(page == Page.PauseControls ? Page.Pause : Page.Main));
+        Key("F1", "How to Play", 866, 822, 66, 144);
+        Key("P", "Switch quality", 1100, 822, 56, 156);
+        Key("O", "Toggle FPS", 1320, 822, 56, 148);
         return screen;
     }
 
@@ -699,8 +819,8 @@ public class JEITourHUD : MonoBehaviour
 
     sealed class Notice
     {
-        const float Width = 258;
-        const float Height = 44;
+        const float Width = 394;
+        const float Height = 62;
         readonly RectTransform rect;
         readonly CanvasGroup group;
         readonly TextMeshProUGUI label;
@@ -709,19 +829,19 @@ public class JEITourHUD : MonoBehaviour
         public Notice(Transform parent, string name, Sprite sprite)
         {
             rect = Anchor(parent, name, new Vector2(.5f, 1f), new Vector2(.5f, 1f),
-                new Vector2(Width, Height), new Vector2(0f, -26f));
+                new Vector2(Width, Height), new Vector2(0f, -16f));
             Fill(rect, Ink, sprite: sprite);
             group = rect.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
-            label = Label(rect, "", 0, 0, Width, Height, 20, Ivory, TextAlignmentOptions.Center, FontStyles.Bold);
+            label = Label(rect, "", 0, 0, Width, Height, 32, Ivory, TextAlignmentOptions.Center, FontStyles.Bold);
             label.characterSpacing = 2f;
             Hide();
         }
 
-        public void Show(string message)
+        public void Show(string message, float duration = NoticeDuration)
         {
             label.text = message;
-            hideAt = Time.unscaledTime + NoticeDuration;
+            hideAt = Time.unscaledTime + duration;
             rect.gameObject.SetActive(true);
         }
 

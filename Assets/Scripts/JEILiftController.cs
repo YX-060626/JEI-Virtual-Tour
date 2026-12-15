@@ -22,7 +22,7 @@ public sealed class JEILiftController : MonoBehaviour
         public MeshRenderer indicator;
     }
 
-    enum Phase { Closed, Opening, Open, Closing, Moving }
+    enum Phase { Closed, Opening, Open, Closing, PowerFailure, Moving }
 
     [SerializeField] JEIStructureView overview;
     [SerializeField] CharacterController player;
@@ -54,10 +54,18 @@ public sealed class JEILiftController : MonoBehaviour
     MeshRenderer[] cabinRenderers;
     JEITourHUD tourHUD;
     Transform cabinAudioEmitter;
+    JEILiftFault fault;
+    bool closingOnBoarding;
+
+    internal JEILiftFault AttachFault(JEIStoryGame story, JEIDeanDirector dean)
+    {
+        return fault ??= new JEILiftFault(story, dean, overview, tourHUD, cabin);
+    }
 
     public int CurrentFloor => currentFloor;
     public int FloorCount => landings?.Length ?? 0;
     public bool IsOpen => phase == Phase.Open;
+    public bool PowerFailure => phase == Phase.PowerFailure;
     public bool IsClosed => phase == Phase.Closed;
     public float AutoCloseDelay => Mathf.Max(.1f, autoCloseDelay);
     public bool IsMoving => phase == Phase.Moving;
@@ -87,6 +95,7 @@ public sealed class JEILiftController : MonoBehaviour
 
     void Update()
     {
+        if (phase == Phase.PowerFailure) return;
         if (overview.IsWalking && (!tourHUD || !tourHUD.BlocksTourInput) && Cursor.lockState == CursorLockMode.Locked)
         {
             var keyboard = Keyboard.current;
@@ -109,6 +118,7 @@ public sealed class JEILiftController : MonoBehaviour
         int isolatedFloor = overview.SelectedFloor;
         bool visible = isolatedFloor == 0 || (!IsMoving && currentFloor == isolatedFloor);
         foreach (var renderer in cabinRenderers) renderer.enabled = visible;
+        fault?.ShowDisplay(visible);
     }
 
     void OnDisable()
@@ -138,7 +148,7 @@ public sealed class JEILiftController : MonoBehaviour
 
     bool RequestFloor(int floor)
     {
-        if (floor < 1 || floor > landings.Length || phase == Phase.Moving) return false;
+        if (floor < 1 || floor > landings.Length || phase is Phase.Moving or Phase.PowerFailure) return false;
         if (phase == Phase.Closing)
         {
             if (floor != currentFloor || destinationFloor != currentFloor) return false;
@@ -162,7 +172,12 @@ public sealed class JEILiftController : MonoBehaviour
     // Uses the same stepping function in Play mode and deterministic scene verification.
     public void AdvanceLift(float elapsed)
     {
-        if (elapsed <= 0f) return;
+        if (elapsed <= 0f || phase == Phase.PowerFailure) return;
+        if (fault != null && !fault.Consumed && phase != Phase.Moving)
+        {
+            if (fault.Hold && phase is Phase.Closing or Phase.Open) return;
+            if (overview.IsWalking) fault.ObserveBoarding(IsInsideCabin(), DoorwayOccupied());
+        }
         switch (phase)
         {
             case Phase.Opening:
@@ -174,6 +189,12 @@ public sealed class JEILiftController : MonoBehaviour
             case Phase.Open:
                 bool insideCabin = IsInsideCabin();
                 passengerBoarded |= insideCabin;
+                if (insideCabin && fault != null && fault.ReadyToClose(elapsed))
+                {
+                    CloseDoors();
+                    closingOnBoarding = true;
+                    break;
+                }
                 if (insideCabin || DoorwayOccupied() || !player || !player.gameObject.activeInHierarchy)
                     doorwayClearTime = 0f;
                 else if (passengerBoarded)
@@ -184,15 +205,26 @@ public sealed class JEILiftController : MonoBehaviour
                 break;
             case Phase.Closing:
                 bool closingAtStop = destinationFloor == currentFloor;
-                if (DoorwayOccupied() || (closingAtStop && IsInsideCabin()))
+                if (DoorwayOccupied() || (closingAtStop && IsInsideCabin() &&
+                    (!closingOnBoarding || !fault.CanFail)))
                 {
                     destinationFloor = currentFloor;
                     OpenDoors();
                     return;
                 }
                 openness = Mathf.MoveTowards(openness, 0f, elapsed * DoorSpeed);
+                SetDoorVisuals();
                 if (openness <= 0f)
                 {
+                    // Both sets of leaves are physically closed. Do not start the motor or
+                    // detach the controller until the repair has completed.
+                    if ((closingOnBoarding || !closingAtStop) && IsInsideCabin() && fault?.CanFail == true)
+                    {
+                        closingOnBoarding = false;
+                        phase = Phase.PowerFailure;
+                        fault.Begin(ResumeAfterRepair);
+                        return;
+                    }
                     if (closingAtStop)
                     {
                         phase = Phase.Closed;
@@ -200,7 +232,6 @@ public sealed class JEILiftController : MonoBehaviour
                     }
                     else StartTravel();
                 }
-                SetDoorVisuals();
                 break;
             case Phase.Moving:
                 travelElapsed += elapsed;
@@ -223,8 +254,16 @@ public sealed class JEILiftController : MonoBehaviour
         }
     }
 
+    void ResumeAfterRepair()
+    {
+        if (phase != Phase.PowerFailure) return;
+        if (destinationFloor == currentFloor) OpenDoors();
+        else StartTravel(true);
+    }
+
     void OpenDoors()
     {
+        closingOnBoarding = false;
         doorwayClearTime = 0f;
         phase = Phase.Opening;
         SetDoorVisuals();
@@ -233,14 +272,16 @@ public sealed class JEILiftController : MonoBehaviour
 
     void CloseDoors()
     {
+        closingOnBoarding = false;
         doorwayClearTime = 0f;
         phase = Phase.Closing;
         PlayDoorCue(JEISound.LiftDoorClose, currentFloor);
     }
 
-    void StartTravel()
+    void StartTravel(bool repairedRide = false)
     {
-        carryingPlayer = IsInsideCabin();
+        // A passenger can stand flush against a closed door, outside the boarding margin.
+        carryingPlayer = repairedRide || IsInsideCabin();
         passengerBoarded = carryingPlayer;
         if (carryingPlayer)
         {
@@ -353,6 +394,7 @@ public sealed class JEILiftController : MonoBehaviour
 
     internal string InteractionPrompt()
     {
+        if (phase == Phase.PowerFailure) return fault.Prompt;
         if (carryingPlayer) return $"Lift moving to floor {destinationFloor}";
         if (IsInsideCabin()) return $"Floor {currentFloor} · Press 1–{FloorCount} to select a floor";
         if ((phase == Phase.Open || phase == Phase.Opening || phase == Phase.Closing) && DoorwayOccupied())

@@ -99,11 +99,15 @@ public static partial class JEIStructureBlockout
                     if (performance)
                     {
                         bool smooth = performance.IsSmoothMode;
-                        SimulateAfterHoursKey(Key.F2, performance);
-                        RequireAfterHours(performance.IsSmoothMode != smooth, "F2 did not switch the visual quality.");
-                        SimulateAfterHoursKey(Key.F2, performance);
-                        SimulateAfterHoursKey(Key.F3, performance);
-                        SimulateAfterHoursKey(Key.F3, performance);
+                        SimulateAfterHoursKey(Key.P, performance);
+                        RequireAfterHours(performance.IsSmoothMode != smooth, "P did not switch the visual quality.");
+                        SimulateAfterHoursKey(Key.P, performance);
+                        bool stats = performance.StatsVisible;
+                        SimulateAfterHoursKey(Key.O, performance);
+                        RequireAfterHours(performance.StatsVisible != stats, "O did not toggle the FPS display.");
+                        SimulateAfterHoursKey(Key.O, performance);
+                        RequireAfterHours(performance.IsSmoothMode == smooth && performance.StatsVisible == stats,
+                            "The display shortcuts did not restore the original settings.");
                     }
                     SimulateAfterHoursKey(Key.LeftShift, tour);
                     RequireAfterHours(tour.IsRunning && VisibleAfterHoursText(hud, "RUNNING"),

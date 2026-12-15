@@ -9,12 +9,18 @@ Open `Assets/Scenes/JEI_Floor_Structure.unity` in Unity 6000.3.27f2. **Start Gam
 | I | 1-005, Teachers Office | 5 |
 | I | 1-004, Seminar Room | 5 |
 | I | 2-001, Large Classroom | 3 |
-| II | 3-004, Program Office | 3 |
+| II | 3-006, Research Office | 3 |
 | II | Floor 4, reading desk behind the elevator | 5 |
 | III | Floor 5, spectator bench | 8 |
 | Finale | Floor 6, archive terminal | 0 |
 
 The catalog contains 29 photographs, including the aerial view as the first Exterior Architecture slide and eight images from the supplied campus-event set. `Assets/Resources/Art/ArchivePhotos` contains the original bytes and `ArchiveThumbnails` contains the corresponding thumbnails. Unity imports the source photos at up to 2048 pixels on the longest edge and preserves their aspect ratios. See [Campus event photo sources](EventPhotoSources.md) for dates and archived captions. The source photos depict the real institute. The story and collection locations are fictional.
+
+### Dean Gao’s office
+
+On Floor 3, try the door to 3-006 with **F**. Find the brass key in Dean Gao’s office (3-004). Taking it with **E** starts a one-time encounter. Read the letter on the reception table with **E**, then examine the lock on the inside of the door with **E**. The pointer stays still. Click a ring to turn clockwise, right-click to reverse, or use the paired arrow controls. **Reset** returns to the initial arrangement. **Esc** keeps the current angles. Once the lock opens, use **F** and step out into the corridor. The key and solved door last until a new game.
+
+The office uses the existing north office fit-out and door in the third-floor generator. The archive uses the south research office. No new floor geometry or navigation bake is required. The lock artwork is original. The prop and puzzle share the same textures in `Assets/Resources/OfficeTrial`.
 
 The HUD and map track one unfinished objective at a time. Completing the tracked set brings up the next set. Completing every set in a chapter unlocks the next chapter. Other unfinished sets in the current chapter remain available if the player reaches them first.
 
