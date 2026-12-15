@@ -74,18 +74,14 @@ public static partial class JEIStructureBlockout
                     break;
 
                 case 1:
-                    ChooseAfterHours(hud, "About the Game");
-                    RequireAfterHours(!hud.IsMainMenuVisible && hud.IsMenuOpen, "About must open its own page.");
-                    VerifyMenuViewport(hud);
-                    ChooseAfterHours(hud, "Back");
-                    RequireAfterHours(hud.IsMainMenuVisible, "About Back must return to the main menu.");
+                    Resources.FindObjectsOfTypeAll<EditorWindow>()
+                        .FirstOrDefault(window => window.GetType().Name == "GameView")?.Focus();
+                    VerifyDevelopmentTeam(hud);
                     ChooseAfterHours(hud, "How to Play");
                     RequireAfterHours(hud.Expanded, "Main menu controls did not open.");
                     VerifyMenuViewport(hud);
                     ChooseAfterHours(hud, "Back");
                     ChooseAfterHours(hud, "Start Game");
-                    Resources.FindObjectsOfTypeAll<EditorWindow>()
-                        .FirstOrDefault(window => window.GetType().Name == "GameView")?.Focus();
                     RequireAfterHours(view.IsWalking && !hud.IsMenuOpen && !hud.MenuCamera.enabled,
                         "Start Game must enter exploration and deactivate the menu camera.");
                     VerifyOneCamera();
@@ -189,8 +185,8 @@ public static partial class JEIStructureBlockout
                     VerifyCampusMovement(view, tour);
                     CompleteAfterHoursVerification(
                         $"PASS — Unity {Application.unityVersion}, Game view {Screen.width} × {Screen.height}\n" +
-                        "PASS — Main menu, about, controls and pause labels/buttons fit within the viewport.\n" +
-                        "PASS — Welcome, About, How to Play, Back, and Start Game. Dedicated menu camera; one active camera and listener.\n" +
+                        "PASS — Main menu, team directory, six profiles, controls and pause fit the viewport.\n" +
+                        "PASS — Development Team, credits, How to Play, Back and Start Game with one camera and listener.\n" +
                         "PASS — Pressed both Shift keys, Tab, 6, 0, R, Esc and F1 using Input System events. Movement notices faded away.\n" +
                         "PASS — Pause/resume, controls navigation, restart into exploration, quit to main menu, and start again.\n" +
                         "PASS — Existing room door interaction and collision-checked passage.\n" +
@@ -221,6 +217,55 @@ public static partial class JEIStructureBlockout
 
     static bool VisibleAfterHoursText(JEITourHUD hud, string text) =>
         hud.GetComponentsInChildren<TMP_Text>().Any(label => label.isActiveAndEnabled && label.text == text);
+
+    static void VerifyDevelopmentTeam(JEITourHUD hud)
+    {
+        string[] names = { "Xuan You", "Zhining Wang", "Tianrui Hu", "Yuqing Zou", "Pengyang Liu", "Minghong Lin" };
+        void CheckPage(int page)
+        {
+            RequireAfterHours(hud.IsMenuOpen && !hud.IsMainMenuVisible && hud.MenuCamera.enabled,
+                "The team pages must keep the tour paused on the menu camera.");
+            VerifyMenuViewport(hud);
+            RequireVisibleStoryText($"{page + 1:00}  /  07");
+            RequireAfterHours((StoryButton("Previous") != null) == (page > 0) &&
+                (StoryButton("Next") != null) == (page < names.Length), "Incorrect team page limits.");
+            for (int i = 0; i < names.Length; i++)
+                RequireAfterHours(VisibleAfterHoursText(hud, names[i]) == (page == 0 || page == i + 1),
+                    "Incorrect team member on page " + (page + 1));
+            foreach (var text in hud.GetComponentsInChildren<TMP_Text>())
+            {
+                text.ForceMeshUpdate();
+                RequireAfterHours(!text.isTextOverflowing, "Team text overflow: " + text.text);
+            }
+        }
+
+        ChooseAfterHours(hud, "Development Team");
+        CheckPage(0);
+        for (int i = 1; i <= names.Length; i++)
+        {
+            ChooseAfterHours(hud, "Next");
+            CheckPage(i);
+        }
+        ChooseAfterHours(hud, "Previous");
+        CheckPage(5);
+        ChooseAfterHours(hud, "Team Index");
+        ChooseAfterHours(hud, names[2]);
+        CheckPage(3);
+        SimulateAfterHoursKey(Key.RightArrow, hud);
+        CheckPage(4);
+        SimulateAfterHoursKey(Key.LeftArrow, hud);
+        CheckPage(3);
+        SimulateAfterHoursKey(Key.Escape, hud);
+        RequireAfterHours(hud.IsMainMenuVisible, "Escape must close a team profile.");
+        ChooseAfterHours(hud, "Development Team");
+        CheckPage(0);
+        ChooseAfterHours(hud, "Credits");
+        RequireVisibleStoryText("Kevin MacLeod");
+        ChooseAfterHours(hud, "Back");
+        CheckPage(0);
+        ChooseAfterHours(hud, "Back");
+        RequireAfterHours(hud.IsMainMenuVisible, "Team Back must return to the main menu.");
+    }
 
     static void VerifyMenuViewport(JEITourHUD hud)
     {

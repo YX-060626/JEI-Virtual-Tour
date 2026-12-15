@@ -2,7 +2,7 @@
 
 ## Music credits
 
-All four recordings are by Kevin MacLeod ([incompetech.com](https://incompetech.com/)). They are used under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The exploration cue is a loop edit. The other three active tracks use the original MP3 files. Unity streams the recordings and adjusts volume, looping, crossfades and ducking at runtime. The player can find the attribution on the About the Game page.
+All four recordings are by Kevin MacLeod ([incompetech.com](https://incompetech.com/)). They are used under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). The exploration cue is a loop edit. The other three active tracks use the original MP3 files. Unity streams the recordings and adjusts volume, looping, crossfades and ducking at runtime. The player can find the attribution under **Development Team** in **Credits**.
 
 | Recording and original download | Role |
 | --- | --- |

@@ -8,6 +8,8 @@ A 3D exploration game and virtual tour of Hubei University's Manchester Metropol
 
 Open **Assets/Scenes/JEI_Floor_Structure.unity** in **Unity 6000.3.27f2** and press **Play**. **Start Game** begins the first-person introduction at the entrance terminal. Read both pages and accept the mission to receive the flashlight and start collecting archives.
 
+Open **Development Team** for an overview of the six roles. Select a name or use **Previous**, **Next** or the left and right arrow keys to browse individual responsibilities. **Team Index** returns to the list, where **Credits** opens the music attribution. **Back** or **Esc** returns from the team pages to the main menu.
+
 | Input | In the tour |
 | --- | --- |
 | WASD + mouse | Move and look |

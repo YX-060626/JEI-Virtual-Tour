@@ -9,10 +9,10 @@ using UnityEngine.UI;
 
 [DefaultExecutionOrder(-50)]
 [RequireComponent(typeof(JEIStructureView))]
-public class JEITourHUD : MonoBehaviour
+public partial class JEITourHUD : MonoBehaviour
 {
     public enum TourMode { FreeExploration, StoryMode }
-    enum Page { Main, About, MainControls, Tour, Pause, PauseControls, Settings, Audio }
+    enum Page { Main, Team, Credits, MainControls, Tour, Pause, PauseControls, Settings, Audio }
 
     public const string GameTitle = "The Missing Archive";
     public const string Tagline = "Recover the past. Restore the light.";
@@ -30,7 +30,7 @@ public class JEITourHUD : MonoBehaviour
     JEIAfterHoursMenuCamera presentation;
     Canvas canvas;
     internal Transform Interface => canvas.transform;
-    CanvasGroup main, about, pause, controls, settings, audioSettings, visiblePage;
+    CanvasGroup main, team, credits, pause, controls, settings, audioSettings, visiblePage;
     readonly (JEIAudioBus bus, Slider slider, TMP_Text value)[] volumeControls = new (JEIAudioBus, Slider, TMP_Text)[4];
     EventSystem eventSystem;
     Notice statusNotice;
@@ -62,7 +62,7 @@ public class JEITourHUD : MonoBehaviour
     public TourMode Mode { get; private set; } = TourMode.FreeExploration;
     internal bool BlocksTourInput => IsMenuOpen || reloading || lastMenuFrame == Time.frameCount || (story && story.BlocksGameplay);
     bool IsSettingsPage => page == Page.Settings || page == Page.Audio;
-    bool UsesMenuCamera => page == Page.Main || page == Page.About || page == Page.MainControls ||
+    bool UsesMenuCamera => page == Page.Main || page == Page.Team || page == Page.Credits || page == Page.MainControls ||
         (IsSettingsPage && settingsReturn == Page.Main);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -154,9 +154,15 @@ public class JEITourHUD : MonoBehaviour
                 case Page.PauseControls: Show(Page.Pause); break;
                 case Page.Settings: Show(settingsReturn); break;
                 case Page.Audio: CloseAudioSettings(); break;
-                case Page.About:
+                case Page.Credits: Show(Page.Team); break;
+                case Page.Team:
                 case Page.MainControls: Show(Page.Main); break;
             }
+        }
+        else if (page == Page.Team)
+        {
+            if (keyboard.leftArrowKey.wasPressedThisFrame) TurnTeamPage(-1);
+            else if (keyboard.rightArrowKey.wasPressedThisFrame) TurnTeamPage(1);
         }
         else if (keyboard.f1Key.wasPressedThisFrame)
         {
@@ -298,7 +304,14 @@ public class JEITourHUD : MonoBehaviour
         page = destination;
         canvas.gameObject.SetActive(true);
         main.gameObject.SetActive(page == Page.Main);
-        about.gameObject.SetActive(page == Page.About);
+        if (page == Page.Team)
+        {
+            if (!team) team = BuildTeam();
+            SetTeamPage(0);
+        }
+        if (team) team.gameObject.SetActive(page == Page.Team);
+        if (page == Page.Credits && !credits) credits = BuildCredits();
+        if (credits) credits.gameObject.SetActive(page == Page.Credits);
         pause.gameObject.SetActive(page == Page.Pause);
         if (Expanded)
         {
@@ -318,7 +331,8 @@ public class JEITourHUD : MonoBehaviour
         visiblePage = page switch
         {
             Page.Main => main,
-            Page.About => about,
+            Page.Team => team,
+            Page.Credits => credits,
             Page.Pause => pause,
             Page.MainControls or Page.PauseControls => controls,
             Page.Settings => settings,
@@ -393,7 +407,6 @@ public class JEITourHUD : MonoBehaviour
             new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(12, 12, 12, 12));
 
         main = BuildMain();
-        about = BuildAbout();
         pause = BuildPause();
         settings = BuildSettings();
         audioSettings = BuildAudioSettings();
@@ -429,26 +442,26 @@ public class JEITourHUD : MonoBehaviour
         var actions = Anchor(screen.transform, "Main actions", new Vector2(.5f, .47f),
             new Vector2(.5f, .5f), new Vector2(390, 326), Vector2.zero);
         AddButton(actions, "Start Game", 0, 0, 390, BeginTour, true);
-        AddButton(actions, "About the Game", 0, 84, 390, () => Show(Page.About));
+        AddButton(actions, "Development Team", 0, 84, 390, () => Show(Page.Team));
         AddButton(actions, "How to Play", 0, 168, 390, () => Show(Page.MainControls));
         AddButton(actions, "Settings", 0, 252, 390, () => OpenSettings(Page.Main));
         return screen;
     }
 
-    CanvasGroup BuildAbout()
+    CanvasGroup BuildCredits()
     {
-        var screen = CreatePage("About screen");
+        var screen = CreatePage("Project credits");
         var panel = Panel(screen, 790, 564);
-        Title(panel, "About the Game", 42, 40, 666, 60, 42);
+        Title(panel, "Project Credits", 42, 40, 706, 60, 42);
         Rule(panel, 42, 116, 84);
         Label(panel,
-            "Explore the Manchester Metropolitan Joint Institute at Hubei University after closing time. Walk through six floors of classrooms, offices and shared spaces, then climb to the archive beneath the roof.",
-            42, 147, 666, 100, 24, Ivory);
+            "Explore the six floors of the Manchester Metropolitan Joint Institute at Hubei University after dark and recover its photographic archive.",
+            42, 143, 706, 114, 24, Ivory);
         Label(panel,
-            "The outage, missing records and encounters with the dean are fictional. The archive contains real photographs supplied for this project.",
-            42, 266, 706, 76, 20, Body);
+            "The photographs are real. The power outage, missing records and encounters with the dean are fictional.",
+            42, 268, 706, 70, 20, Body);
         Label(panel, "Music by Kevin MacLeod (incompetech.com)\nCome Play with Me (USUAN1400042, edited for level and looping)\nUnseen Horrors, Chase Pulse Faster, Bathed in the Light\nCC BY 4.0   https://creativecommons.org/licenses/by/4.0/", 42, 346, 710, 110, 17, Body);
-        AddButton(panel, "Back", 42, 475, 170, () => Show(Page.Main));
+        AddButton(panel, "Back", 42, 475, 170, () => Show(Page.Team));
         return screen;
     }
 
@@ -693,7 +706,7 @@ public class JEITourHUD : MonoBehaviour
         return panel;
     }
 
-    void AddButton(RectTransform parent, string text, float x, float y, float width,
+    Button AddButton(RectTransform parent, string text, float x, float y, float width,
         UnityAction action, bool primary = false)
     {
         const float height = 64f;
@@ -714,15 +727,17 @@ public class JEITourHUD : MonoBehaviour
         button.onClick.AddListener(action);
         Label(rect, text, 0, 0, width, height, 24, Ivory, TextAlignmentOptions.Center, FontStyles.Bold);
         Rule(rect, (width - 38f) * .5f, height - 5, 38);
+        return button;
     }
 
-    void Title(RectTransform parent, string text, float x, float y, float width, float height, int size,
+    TextMeshProUGUI Title(RectTransform parent, string text, float x, float y, float width, float height, int size,
         TextAlignmentOptions alignment = TextAlignmentOptions.TopLeft)
     {
         var label = Label(parent, text, x, y, width, height, size, Ivory, alignment);
         if (titleFont) label.font = titleFont;
         label.characterSpacing = 1.4f;
         label.textWrappingMode = TextWrappingModes.NoWrap;
+        return label;
     }
 
     static void Rule(RectTransform parent, float x, float y, float width) =>
